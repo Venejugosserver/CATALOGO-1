@@ -9,7 +9,7 @@
   "precio": 2.22,
   "descuento": 0,
   "stock": 30,
-  "imagen": "",
+  "imagen": "img/productos/1-25d6f1b40e.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -24,7 +24,7 @@
   "precio": 2.22,
   "descuento": 0,
   "stock": 1,
-  "imagen": "",
+  "imagen": "img/productos/2-25d6f1b40e.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -39,7 +39,7 @@
   "precio": 22.99,
   "descuento": 0,
   "stock": 1,
-  "imagen": "",
+  "imagen": "img/productos/3-25d6f1b40e.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -54,7 +54,7 @@
   "precio": 5.85,
   "descuento": 0,
   "stock": 2,
-  "imagen": "",
+  "imagen": "img/productos/4-25d6f1b40e.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -84,7 +84,7 @@
   "precio": 2.87,
   "descuento": 0,
   "stock": 703,
-  "imagen": "",
+  "imagen": "img/productos/6-3d104077de.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -99,7 +99,7 @@
   "precio": 2.66,
   "descuento": 0,
   "stock": 83,
-  "imagen": "",
+  "imagen": "img/productos/7-3d104077de.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -5184,7 +5184,7 @@
   "precio": 2.26,
   "descuento": 0,
   "stock": 1,
-  "imagen": "",
+  "imagen": "img/productos/346-79174f2754.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -5574,7 +5574,7 @@
   "precio": 2.08,
   "descuento": 0,
   "stock": 2,
-  "imagen": "",
+  "imagen": "img/productos/372-248141765e.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -6624,7 +6624,7 @@
   "precio": 1.77,
   "descuento": 0,
   "stock": 2,
-  "imagen": "",
+  "imagen": "img/productos/442-2692666a35.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -6639,7 +6639,7 @@
   "precio": 3.17,
   "descuento": 0,
   "stock": 1,
-  "imagen": "",
+  "imagen": "img/productos/443-2692666a35.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -7824,7 +7824,7 @@
   "precio": 2.81,
   "descuento": 0,
   "stock": 11,
-  "imagen": "",
+  "imagen": "img/productos/522-fa8dd263fd.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -7854,7 +7854,7 @@
   "precio": 2.81,
   "descuento": 0,
   "stock": 2,
-  "imagen": "",
+  "imagen": "img/productos/524-f865d6231d.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -8844,7 +8844,7 @@
   "precio": 1.75,
   "descuento": 0,
   "stock": 2,
-  "imagen": "",
+  "imagen": "img/productos/590-fd626ca7ff.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -8859,7 +8859,7 @@
   "precio": 2.16,
   "descuento": 0,
   "stock": 37,
-  "imagen": "",
+  "imagen": "img/productos/591-1b4937124a.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -8889,7 +8889,7 @@
   "precio": 2.16,
   "descuento": 0,
   "stock": 8,
-  "imagen": "",
+  "imagen": "img/productos/593-27994b67d1.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -8904,7 +8904,7 @@
   "precio": 1.19,
   "descuento": 0,
   "stock": 38,
-  "imagen": "",
+  "imagen": "img/productos/594-8eed066bbf.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
