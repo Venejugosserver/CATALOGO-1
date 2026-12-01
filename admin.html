@@ -49,7 +49,7 @@
       <button role="tab" class="pestana" data-tab="promociones" aria-selected="false">Promociones del mes</button>
       <button role="tab" class="pestana" data-tab="especiales" aria-selected="false">Descuentos especiales</button>
       <button role="tab" class="pestana" data-tab="vendedores" aria-selected="false">Vendedores</button>
-      <button role="tab" class="pestana" data-tab="importar" aria-selected="false">Importar Excel</button>
+      <button role="tab" class="pestana" data-tab="importar" aria-selected="false">Cargar inventario</button>
       <button role="tab" class="pestana" data-tab="imagenes" aria-selected="false" hidden>Fotos en lote</button>
       <button role="tab" class="pestana" data-tab="banners" aria-selected="false" hidden>Banners de promociones</button>
       <button role="tab" class="pestana" data-tab="conexion" aria-selected="false">Conexión y respaldo</button>
@@ -215,16 +215,18 @@
     <!-- IMPORTAR -->
     <section class="tab" id="tab-importar" role="tabpanel" hidden>
       <div class="tarjeta-adm">
-        <h2>Actualizar productos desde Excel</h2>
-        <p class="nota">Acepta .xlsx, .xls y .csv. Detecta solo las columnas (código, producto/nombre, descripción, marca, categoría, precio, descuento, cantidad/stock, módulo, imagen, ID), aunque el encabezado no esté en la primera fila. Los precios con coma (2,22) se leen correctamente. Cada fila se empareja con el producto existente por <strong>ID</strong>, luego por <strong>código</strong> y luego por <strong>nombre + marca</strong>, así las fotos y promociones no se pierden ni se cruzan.</p>
+        <h2>Cargar inventario desde Excel</h2>
+        <p class="nota">Sube el archivo <strong>INVENTARIO GENERAL</strong> tal como sale del sistema (Módulo, Código, Productos, Unidad, Stock, Precio, Unidad de Negocio, Sublínea) u otro Excel o CSV. Las columnas se detectan solas, aunque el encabezado no esté en la primera fila; la “Unidad de Negocio” se toma como marca y la sublínea asigna la categoría de los productos nuevos. Los precios con coma (2,22) se leen correctamente. Cada fila se empareja con el producto existente por <strong>ID</strong>, luego por <strong>módulo + código</strong> (el mismo código puede existir en MobilVendor y en Módulo B) y luego por <strong>nombre + marca</strong>, así las fotos y promociones no se pierden ni se cruzan.</p>
         <div class="modos">
-          <label class="modo"><input type="radio" name="modoImport" value="actualizar" checked><span><strong>Actualizar y agregar</strong> Actualiza los que coinciden y agrega los nuevos. No borra nada.</span></label>
+          <label class="modo"><input type="radio" name="modoImport" value="agotar" checked><span><strong>Inventario completo (recomendado)</strong> Actualiza y agrega. Lo que no venga en el archivo queda agotado (stock 0) y conserva su foto.</span></label>
+          <label class="modo"><input type="radio" name="modoImport" value="actualizar"><span><strong>Actualizar y agregar</strong> Actualiza los que coinciden y agrega los nuevos. No borra nada.</span></label>
           <label class="modo"><input type="radio" name="modoImport" value="solo-existentes"><span><strong>Solo precios y stock</strong> Actualiza los que coinciden; ignora productos nuevos.</span></label>
           <label class="modo"><input type="radio" name="modoImport" value="reemplazar"><span><strong>Reemplazar lista completa</strong> Lo que no esté en el archivo se elimina del catálogo.</span></label>
         </div>
         <div class="fila-form">
           <input type="file" id="excelProductos" accept=".xlsx,.xls,.csv">
           <button class="btn" id="btnExportar">Descargar catálogo actual en Excel</button>
+          <label class="opcion"><input type="checkbox" id="recategorizar"><span>Usar la sublínea para reasignar también la categoría de los productos existentes</span></label>
         </div>
         <div id="vistaImport"></div>
       </div>

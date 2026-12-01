@@ -186,7 +186,7 @@
       </button>
       <div class="cuerpo">
         <button class="nombre" data-accion="ver">${esc(p.producto)}</button>
-        <div class="meta"><span>${esc(p.marca)}</span>${p.codigo ? `<span class="codigo">Cód. ${esc(p.codigo)}</span>` : ''}</div>
+        <div class="meta"><span>${esc(p.marca)}</span>${p.unidad ? `<span class="unidad">${esc(VJ.nombreUnidad(p.unidad))}</span>` : ''}${p.codigo ? `<span class="codigo">Cód. ${esc(p.codigo)}</span>` : ''}</div>
         ${precioHTML(pr.final)}
         ${tasa ? `<div class="bs">${enBs(pr.final)}</div>` : ''}
         ${pr.descuento ? `<div class="antes">Antes <s>${dinero(pr.base)}</s><span class="sep"> · </span><span class="ahorro">Ahorras ${dinero(pr.ahorro)}</span></div>` : ''}
@@ -514,7 +514,8 @@
           <dl class="ficha">
             ${p.codigo ? `<dt>Código</dt><dd>${esc(p.codigo)}</dd>` : ''}
             <dt>Marca</dt><dd>${esc(p.marca || '—')}</dd>
-            <dt>Categoría</dt><dd>${esc(nombreCategoria(p.categoria))}</dd>
+            <dt>Categoría</dt><dd>${esc(nombreCategoria(p.categoria))}${p.sublinea ? ' · ' + esc(p.sublinea) : ''}</dd>
+            ${p.unidad ? `<dt>Se vende por</dt><dd>${esc(VJ.nombreUnidad(p.unidad))}</dd>` : ''}
           </dl>
           ${p.descripcion ? `<p class="descripcion">${esc(p.descripcion)}</p>` : ''}
         </div>
@@ -647,7 +648,7 @@
         <div class="mini">${imagenHTML(p, p.imagen)}</div>
         <div>
           <div class="n">${esc(p.producto)}</div>
-          <div class="s">${esc(p.marca)}${p.codigo ? ' · Cód. ' + esc(p.codigo) : ''} · ${dinero(unitC / 100)} c/u${pr.descuento ? ` <span class="ahorro">(-${pr.descuento}%)</span>` : ''}${dv ? ` <span class="ahorro">(vendedor -${dv}%)</span>` : ''}</div>
+          <div class="s">${esc(p.marca)}${p.unidad ? ' · ' + esc(VJ.nombreUnidad(p.unidad)) : ''}${p.codigo ? ' · Cód. ' + esc(p.codigo) : ''} · ${dinero(unitC / 100)} c/u${pr.descuento ? ` <span class="ahorro">(-${pr.descuento}%)</span>` : ''}${dv ? ` <span class="ahorro">(vendedor -${dv}%)</span>` : ''}</div>
           <div class="cantidad">
             <button type="button" data-linea="menos" aria-label="Restar uno">−</button>
             <input type="number" inputmode="numeric" min="0" max="${p.stock}" value="${q}" data-linea="valor" aria-label="Cantidad de ${esc(p.producto)}">
@@ -714,7 +715,7 @@
     if (c.nombre || c.telefono || c.direccion) l.push('');
     for (const { p, q, it } of lineasPedido()) {
       const { dv, unitC } = precioLinea(p, it);
-      l.push(`• ${q} × ${p.producto}${p.codigo ? ' [' + p.codigo + ']' : ''} — ${dinero(unitC / 100)}${dv ? ` (vendedor -${dv}%)` : ''} = ${dinero(unitC * q / 100)}`);
+      l.push(`• ${q} × ${p.producto}${p.unidad ? ' (' + VJ.nombreUnidad(p.unidad) + ')' : ''}${p.codigo ? ' [' + p.codigo + ']' : ''} — ${dinero(unitC / 100)}${dv ? ` (vendedor -${dv}%)` : ''} = ${dinero(unitC * q / 100)}`);
     }
     l.push('');
     if (t.ahorro > 0) l.push('Ahorro por promociones: ' + dinero(t.ahorro));
@@ -731,7 +732,7 @@
     cap.innerHTML = `<div class="cab"><img src="logo.png" alt=""><div><h2>${esc(TIENDA.nombre)}</h2><div style="color:var(--gris);font-size:13px">Pedido · ${esc(new Date().toLocaleString('es-VE', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</div></div></div>
       ${c.nombre || c.telefono || c.direccion ? `<div style="font-size:14px;margin-bottom:12px">${c.nombre ? `<div><strong>Cliente:</strong> ${esc(c.nombre)}</div>` : ''}${c.telefono ? `<div><strong>Teléfono:</strong> ${esc(c.telefono)}</div>` : ''}${c.direccion ? `<div><strong>Dirección:</strong> ${esc(c.direccion)}</div>` : ''}</div>` : ''}
       <table><thead><tr><th>Producto</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Total</th></tr></thead><tbody>
-      ${lineasPedido().map(({ p, q, it }) => { const { pr, dv, unitC } = precioLinea(p, it); return `<tr><td>${esc(p.producto)}<div style="color:var(--gris);font-size:11.5px">${esc(p.marca)}${p.codigo ? ' · Cód. ' + esc(p.codigo) : ''}${pr.descuento ? ' · -' + pr.descuento + '%' : ''}${dv ? ' · vendedor -' + dv + '%' : ''}</div></td><td class="num">${q}</td><td class="num">${dinero(unitC / 100)}</td><td class="num">${dinero(unitC * q / 100)}</td></tr>`; }).join('')}
+      ${lineasPedido().map(({ p, q, it }) => { const { pr, dv, unitC } = precioLinea(p, it); return `<tr><td>${esc(p.producto)}<div style="color:var(--gris);font-size:11.5px">${esc(p.marca)}${p.unidad ? ' · ' + esc(VJ.nombreUnidad(p.unidad)) : ''}${p.codigo ? ' · Cód. ' + esc(p.codigo) : ''}${pr.descuento ? ' · -' + pr.descuento + '%' : ''}${dv ? ' · vendedor -' + dv + '%' : ''}</div></td><td class="num">${q}</td><td class="num">${dinero(unitC / 100)}</td><td class="num">${dinero(unitC * q / 100)}</td></tr>`; }).join('')}
       </tbody></table>
       <div style="display:flex;justify-content:space-between;margin-top:12px;font-size:14px"><span>Artículos: ${t.unidades}</span>${t.ahorro > 0 ? `<span style="color:var(--rojo-700)">Ahorro: ${dinero(t.ahorro)}</span>` : ''}</div>
       ${t.vendedor > 0 ? `<div style="display:flex;justify-content:space-between;margin-top:6px;font-size:14px;color:var(--rojo-700)"><span>Descuento de vendedor${pedido.vendedor ? ' · autorizado por ' + esc(pedido.vendedor.nombre) : ''}</span><span>-${dinero(t.vendedor)}</span></div>` : ''}

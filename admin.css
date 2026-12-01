@@ -310,3 +310,4 @@ body.admin { font-weight: 500; }
 .sub-tasa { font-size: 15px; margin: 18px 0 6px; color: var(--azul-900); }
 @media (max-width: 640px) { #btnTasa { order: -1; } }
 .foto-card.repetida { border-color: var(--rojo); }
+.formato-ok { background: #eaf7ef; border: 1px solid #9fd3b4; color: var(--verde); border-radius: 10px; padding: 8px 12px; font-size: 14px; margin: 0 0 8px; }

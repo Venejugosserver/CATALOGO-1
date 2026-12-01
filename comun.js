@@ -62,6 +62,18 @@
       .replace(/\s+/g, ' ').trim();
   }
 
+  // Sublínea del sistema de inventario → categoría del catálogo.
+  // Las que no estén aquí se clasifican por el nombre del producto.
+  const SUBLINEA_CATEGORIA = {"SALSAS Y BASES": "despensa", "PASTAS": "despensa", "ACEITES Y MANTECAS": "despensa", "AZUCAR Y DERIVADOS": "despensa", "CALDOS": "despensa", "ENLATADOS": "despensa", "HARINAS": "despensa", "GRANOS": "despensa", "ATUN": "despensa", "ARROZ": "despensa", "SAZONADORES": "despensa", "SALSAS": "despensa", "SOPAS": "despensa", "CONDIMENTOS Y ESPECIAS": "despensa", "NORMANDA": "despensa", "REPOSTERIA": "despensa", "GELATINA": "despensa", "ALIMENTOS SECOS": "despensa", "LEVADURAS": "despensa", "0 CALORIAS": "despensa", "PAPELON": "despensa", "RECIPE SOLUTIONS": "despensa", "BEBIDAS NO CARBONATADAS": "bebidas", "AGUA": "bebidas", "BEBIDAS CARBONATADAS": "bebidas", "FRUGY": "bebidas", "NESTEA": "bebidas", "AGUA GASIFICADA": "bebidas", "AGUA SABORIZADA": "bebidas", "JUGO": "bebidas", "REFRESCOS": "bebidas", "TE": "bebidas", "RICA CHICHA": "bebidas", "BEBIDAS EN POLVO": "bebidas", "LACTEOS": "lacteos-embutidos", "EMBUTIDOS": "lacteos-embutidos", "QUESOS": "lacteos-embutidos", "CHARCUTERIA": "lacteos-embutidos", "JAMONES": "lacteos-embutidos", "MARGARINA": "lacteos-embutidos", "CREMA DE LECHE": "lacteos-embutidos", "YOGURT": "lacteos-embutidos", "LECHE EVAPORADA": "lacteos-embutidos", "LECHE CONDENSADA": "lacteos-embutidos", "LA CAMPESINA": "lacteos-embutidos", "UPACA": "lacteos-embutidos", "SVELTY": "lacteos-embutidos", "NIDO": "lacteos-embutidos", "MADURADOS": "lacteos-embutidos", "CHOCOLATES": "snacks-dulces", "GALLETAS": "snacks-dulces", "CARAMELOS Y CHUPETAS": "snacks-dulces", "GOMITAS": "snacks-dulces", "BIZCOCHOS": "snacks-dulces", "CARAMELOS": "snacks-dulces", "DORITOS": "snacks-dulces", "CHEETOS": "snacks-dulces", "JACKS": "snacks-dulces", "NATUCHIPS": "snacks-dulces", "RAQUETY": "snacks-dulces", "GALLETAS DULCES": "snacks-dulces", "CHOCOLATES & GALLETAS": "snacks-dulces", "CHEESE TRIS": "snacks-dulces", "PEPITO": "snacks-dulces", "VAN ECKEL": "snacks-dulces", "RUFFLES": "snacks-dulces", "TOSTITOS": "snacks-dulces", "REVOLCON": "snacks-dulces", "SNACKS Y DULCES": "snacks-dulces", "CHOCOLATE": "snacks-dulces", "CONFITERIA": "snacks-dulces", "PIOTELLO": "snacks-dulces", "YUCA SAL": "snacks-dulces", "CAFE": "desayuno-cafe", "NESTUM": "desayuno-cafe", "NESCAFE": "desayuno-cafe", "AVENAS": "desayuno-cafe", "AVENA": "desayuno-cafe", "SUNNY FLAKES": "desayuno-cafe", "CRONCH FLAKES": "desayuno-cafe", "COFFEE MATE": "desayuno-cafe", "PAN": "desayuno-cafe", "CUIDADO DE LA COCINA": "limpieza-hogar", "CIGARRILLOS": "limpieza-hogar", "ALIVE": "limpieza-hogar", "PRODUCTOS DE LIMPIEZA": "limpieza-hogar", "VELAS": "limpieza-hogar", "DESINFECTANTES": "limpieza-hogar", "ESPONJA": "limpieza-hogar", "LUMINART": "limpieza-hogar", "LAVAPLATOS": "limpieza-hogar", "ENCENDEDOR": "limpieza-hogar", "BATERIAS": "limpieza-hogar", "PANASONIC": "limpieza-hogar", "BOLIGRAFO": "limpieza-hogar", "CARBON": "limpieza-hogar", "CLOROS": "limpieza-hogar", "CREYON": "limpieza-hogar", "ENVOLTURAS": "limpieza-hogar", "BIC": "limpieza-hogar", "LAPIZ": "limpieza-hogar", "PEGAS": "limpieza-hogar", "KRIS": "limpieza-hogar", "ENSUENO": "limpieza-hogar", "CUIDADO PERSONAL": "cuidado-personal", "PROTECCION INTIMA": "cuidado-personal", "VENDITAS": "cuidado-personal", "HORSE POWER": "cuidado-personal", "BIO CREAM": "cuidado-personal", "ALIDENT": "cuidado-personal", "JABON DE TOCADOR Y LIQUIDO": "cuidado-personal", "VASELINA": "cuidado-personal", "WANITA": "cuidado-personal", "STEFANY": "cuidado-personal", "COLADOS": "bebes", "CUIDADO INFANTIL": "bebes", "CERELAC": "bebes", "FORMULAS INFANTILES": "bebes", "BABY FLASH": "bebes", "BABY COMBO": "bebes"};
+  function categoriaPorSublinea(sublinea, nombre) {
+    const c = SUBLINEA_CATEGORIA[normTexto(sublinea)];
+    return c || clasificar(nombre);
+  }
+  const UNIDADES = { UNI: 'Unidad', UND: 'Unidad', DIS: 'Display', CAJA: 'Caja', KG: 'Kg', MULTIPACK: 'Multipack', BULTO: 'Bulto', PAQ: 'Paquete', BOLSA: 'Bolsa', FARDO: 'Fardo' };
+  const nombreUnidad = u => UNIDADES[normTexto(u)] || String(u || '').trim();
+  // El código solo es único dentro de cada módulo (el mismo número puede existir en MobilVendor y en Módulo B)
+  const claveModuloCodigo = (modulo, codigo) => normTexto(modulo) + '|' + normTexto(codigo).replace(/\s/g, '');
+
   function clasificar(nombre) {
     const n = ' ' + normTexto(nombre) + ' ';
     let mejor = null;
@@ -149,6 +161,8 @@
       marca: String(o.marca ?? '').replace(/\s+/g, ' ').trim(),
       categoria,
       modulo: String(o.modulo ?? '').trim(),
+      unidad: String(o.unidad ?? '').trim().toUpperCase().slice(0, 20),
+      sublinea: String(o.sublinea ?? '').replace(/\s+/g, ' ').trim().slice(0, 60),
       precio: isNaN(precio) || precio < 0 ? 0 : Math.round(precio * 100) / 100,
       descuento: limitarDescuento(o.descuento),
       stock: isNaN(stock) || stock < 0 ? 0 : Math.floor(stock),
@@ -369,7 +383,7 @@
   /* ---------- Búsqueda ---------- */
   const terminosBusqueda = q => normTexto(q).split(' ').filter(Boolean);
   function textoIndexable(p) {
-    return normTexto([p.producto, p.marca, p.codigo, nombreCategoria(p.categoria), p.descripcion].join(' '));
+    return normTexto([p.producto, p.marca, p.codigo, nombreCategoria(p.categoria), p.sublinea, p.descripcion].join(' '));
   }
 
   /* ---------- Hash git (SHA-1 de blob) para detectar versiones ---------- */
@@ -390,7 +404,7 @@
   }
 
   global.VJ = {
-    TIENDA, CATEGORIAS, nombreCategoria, clasificar, normTexto, esc, urlSegura,
+    TIENDA, CATEGORIAS, categoriaPorSublinea, nombreUnidad, claveModuloCodigo, nombreCategoria, clasificar, normTexto, esc, urlSegura,
     centavos, deCentavos, dinero, dineroPartes, parseNumero, parsePorcentaje, limitarDescuento,
     firmaProducto, claveCodigo, normalizarProducto, normalizarInventario,
     normalizarPromociones, estadoPromo, promosActivas, indicePromos, hoyISO,

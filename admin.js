@@ -21,7 +21,7 @@
   // Campos que cada rol puede modificar. Al publicar, SOLO estos campos se
   // mezclan sobre la versión más reciente en GitHub; el resto se respeta.
   const PERMISOS = {
-    inventario: { prod: ['codigo', 'producto', 'marca', 'categoria', 'modulo', 'precio', 'descuento', 'stock', 'descripcion', 'destacado'], promo: ['titulo', 'descripcion', 'etiqueta', 'color', 'desde', 'hasta', 'descuento', 'productos', 'activo'], esp: ['producto', 'descuento', 'descripcion', 'desde', 'hasta', 'activo'], ven: ['nombre', 'maxDescuento', 'sal', 'hash', 'iter', 'activo'], tasa: true, crear: true },
+    inventario: { prod: ['codigo', 'producto', 'marca', 'categoria', 'modulo', 'unidad', 'sublinea', 'precio', 'descuento', 'stock', 'descripcion', 'destacado'], promo: ['titulo', 'descripcion', 'etiqueta', 'color', 'desde', 'hasta', 'descuento', 'productos', 'activo'], esp: ['producto', 'descuento', 'descripcion', 'desde', 'hasta', 'activo'], ven: ['nombre', 'maxDescuento', 'sal', 'hash', 'iter', 'activo'], tasa: true, crear: true },
     visuales:   { prod: ['imagen', 'galeria'], promo: ['imagen', 'imagenMovil'], esp: [], ven: [], tasa: false, crear: false }
   };
   const sesion = VJ.almacen('sessionStorage');
@@ -73,7 +73,7 @@
   const rutaRepo = archivo => { const c = cfg().carpeta.replace(/^\/+|\/+$/g, ''); return c ? c + '/' + archivo : archivo; };
 
   /* ---------- Serialización estable ---------- */
-  const ORDEN_CAMPOS = ['id', 'codigo', 'producto', 'marca', 'categoria', 'modulo', 'precio', 'descuento', 'stock', 'imagen', 'galeria', 'descripcion', 'destacado'];
+  const ORDEN_CAMPOS = ['id', 'codigo', 'producto', 'marca', 'categoria', 'modulo', 'unidad', 'sublinea', 'precio', 'descuento', 'stock', 'imagen', 'galeria', 'descripcion', 'destacado'];
   function serializarProductos(lista) {
     return JSON.stringify(lista.map(p => { const o = {}; for (const k of ORDEN_CAMPOS) o[k] = p[k]; return o; }), null, 1) + '\n';
   }
@@ -329,7 +329,7 @@
   function invalidarCaches() { _cacheCod = null; _cacheFirma = null; }
   function codigosDuplicados() {
     if (_cacheCod) return _cacheCod;
-    const vistos = new Map(); for (const p of inv) if (p.codigo) { const k = VJ.claveCodigo(p.codigo); vistos.set(k, (vistos.get(k) || 0) + 1); }
+    const vistos = new Map(); for (const p of inv) if (p.codigo) { const k = VJ.claveModuloCodigo(p.modulo, p.codigo); vistos.set(k, (vistos.get(k) || 0) + 1); }
     return (_cacheCod = new Set([...vistos].filter(([, n]) => n > 1).map(([k]) => k)));
   }
   function firmasDuplicadas() {
@@ -375,7 +375,7 @@
   function filaHTML(p) {
     const pr = VJ.precioFinal(p, idxPromos);
     const probs = problemas(p);
-    const codDup = p.codigo && codigosDuplicados().has(VJ.claveCodigo(p.codigo));
+    const codDup = p.codigo && codigosDuplicados().has(VJ.claveModuloCodigo(p.modulo, p.codigo));
     const src = srcVista(p.imagen);
     const clases = ['fila'];
     if (p.stock < TIENDA.stockBajo) clases.push('bajo');
@@ -526,6 +526,11 @@
         <label class="campo"><span>Categoría</span><select data-ed="categoria">${opcionesCategoria(e.categoria)}</select></label>
         <label class="campo"><span>Módulo / almacén</span><input data-ed="modulo" value="${esc(e.modulo)}"></label>
       </div>
+      <div class="dos">
+        <label class="campo"><span>Unidad de venta</span><input data-ed="unidad" value="${esc(e.unidad || '')}" list="listaUnidades" placeholder="UNI, CAJA, DIS, KG…" autocapitalize="characters"></label>
+        <label class="campo"><span>Sublínea</span><input data-ed="sublinea" value="${esc(e.sublinea || '')}"></label>
+      </div>
+      <datalist id="listaUnidades"><option value="UNI"><option value="CAJA"><option value="DIS"><option value="KG"><option value="MULTIPACK"></datalist>
       <div class="tres">
         <label class="campo"><span>Precio (USD) *</span><input data-ed="precio" value="${e.precio ? e.precio.toFixed(2) : ''}" inputmode="decimal" placeholder="0.00"></label>
         <label class="campo"><span>Descuento %</span><input data-ed="descuento" value="${e.descuento || ''}" inputmode="decimal" placeholder="0"></label>
@@ -548,6 +553,8 @@
     edicion.marca = val('marca').value.replace(/\s+/g, ' ').trim();
     edicion.categoria = val('categoria').value;
     edicion.modulo = val('modulo').value.trim();
+    edicion.unidad = val('unidad').value.trim().toUpperCase();
+    edicion.sublinea = val('sublinea').value.trim();
     edicion.precio = VJ.parseNumero(val('precio').value);
     const d = val('descuento').value.trim(); edicion.descuento = d ? VJ.parsePorcentaje(d) : 0;
     edicion.stock = VJ.parseNumero(val('stock').value || '0');
@@ -578,7 +585,7 @@
     if (isNaN(e.precio) || e.precio < 0) { aviso('Escribe un precio válido.'); return; }
     if (isNaN(e.descuento) || e.descuento < 0 || e.descuento > 90) { aviso('El descuento debe estar entre 0 y 90 %.'); return; }
     if (isNaN(e.stock) || e.stock < 0) { aviso('El stock debe ser un número.'); return; }
-    if (e.codigo && inv.some(p => p.id !== e.id && VJ.claveCodigo(p.codigo) === VJ.claveCodigo(e.codigo))) { aviso('Ese código ya lo usa otro producto.'); return; }
+    if (e.codigo && inv.some(p => p.id !== e.id && p.codigo && VJ.claveModuloCodigo(p.modulo, p.codigo) === VJ.claveModuloCodigo(e.modulo, e.codigo))) { aviso('Ese código ya lo usa otro producto del mismo módulo.'); return; }
     const firma = VJ.firmaProducto(e);
     const gemelo = inv.find(p => p.id !== e.id && VJ.firmaProducto(p) === firma);
     if (gemelo && !confirm(`Ya existe “${gemelo.producto}” de la marca ${gemelo.marca || '(sin marca)'} (ID ${gemelo.id}). ¿Guardar de todos modos?`)) return;
@@ -1063,9 +1070,11 @@
   const SINONIMOS = {
     id: ['id', 'idinterno', 'iddigimarket'],
     codigo: ['codigo', 'cod', 'codproducto', 'codigoproducto', 'codigointerno', 'sku', 'referencia', 'ref', 'codart', 'codigoarticulo'],
-    producto: ['producto', 'product', 'nombre', 'nombreproducto', 'articulo', 'nombrearticulo', 'descripcionproducto'],
+    producto: ['producto', 'productos', 'product', 'nombre', 'nombredelproducto', 'descripciondelproducto', 'nombreproducto', 'articulo', 'nombrearticulo', 'descripcionproducto'],
     descripcion: ['descripcion', 'descripcionlarga', 'detalle', 'detalles'],
-    marca: ['marca', 'brand', 'fabricante', 'proveedor', 'laboratorio'],
+    marca: ['marca', 'brand', 'unidaddenegocio', 'unidadnegocio', 'fabricante', 'proveedor', 'laboratorio'],
+    unidad: ['unidad', 'unid', 'um', 'unidadmedida', 'unidaddemedida', 'unidaddeventa', 'empaque', 'presentacion'],
+    sublinea: ['sublinea', 'sublineas', 'subcategoria', 'subfamilia', 'subgrupo'],
     categoria: ['categoria', 'category', 'departamento', 'rubro', 'familia', 'linea', 'grupo'],
     precio: ['precio', 'price', 'preciousd', 'preciounitario', 'preciodeventa', 'precioventa', 'pvp', 'precioref', 'preciodolares', 'preciounitariousd', 'preciounit', 'preciobase', 'precio1'],
     descuento: ['descuento', 'desc', 'descuentoporcentaje', 'porcentajedescuento', 'porcentaje', 'dcto', 'dto', 'off', 'descuentomes', 'descuentodelmes'],
@@ -1111,7 +1120,10 @@
   }
   function buscarCoincidencia(fila, indices) {
     if (fila.id && porIdImport(indices, fila.id)) return { p: porIdImport(indices, fila.id), por: 'ID' };
-    if (fila.codigo) { const p = indices.porCodigo.get(VJ.claveCodigo(fila.codigo)); if (p) return { p, por: 'código' }; }
+    if (fila.codigo) {
+      const c = (indices.porCodigo.get(VJ.claveCodigo(fila.codigo)) || []).filter(p => !fila.modulo || !p.modulo || VJ.normTexto(p.modulo) === VJ.normTexto(fila.modulo));
+      if (c.length === 1) return { p: c[0], por: 'código' };
+    }
     if (fila.producto) {
       if (fila.marca != null && fila.marca !== '') { const p = indices.porFirma.get(VJ.normTexto(fila.producto) + '|' + VJ.normTexto(fila.marca)); if (p) return { p, por: 'nombre y marca' }; }
       const c = indices.porNombre.get(VJ.normTexto(fila.producto)); if (c && c.length === 1) return { p: c[0], por: 'nombre' };
@@ -1122,7 +1134,7 @@
   function indicesInventario() {
     const porCodigo = new Map(), porFirma = new Map(), porNombre = new Map();
     for (const p of inv) {
-      if (p.codigo) porCodigo.set(VJ.claveCodigo(p.codigo), p);
+      if (p.codigo) { const k = VJ.claveCodigo(p.codigo); porCodigo.set(k, [...(porCodigo.get(k) || []), p]); }
       porFirma.set(VJ.firmaProducto(p), p);
       const n = VJ.normTexto(p.producto); porNombre.set(n, [...(porNombre.get(n) || []), p]);
     }
@@ -1145,17 +1157,18 @@
     const modo = $('input[name="modoImport"]:checked').value;
     const celda = (f, campo) => m[campo] != null ? f[m[campo]] : undefined;
     const ind = indicesInventario();
-    const plan = { modo, actualizar: [], nuevos: [], ignorados: [], errores: [], duplicadosArchivo: [], cambiosPrecio: [], nombresCambian: [], tocados: new Set(), hoja };
+    const plan = { modo, recategorizar: $('#recategorizar').checked, vuelven: 0, actualizar: [], nuevos: [], ignorados: [], errores: [], duplicadosArchivo: [], cambiosPrecio: [], nombresCambian: [], tocados: new Set(), hoja };
     const vistosArchivo = new Map();
     hoja.filas.forEach((f, i) => {
       const nFila = hoja.filaCab + i + 2;
       const fila = {
         id: celda(f, 'id'), codigo: celda(f, 'codigo') != null ? String(celda(f, 'codigo')).trim() : undefined,
         producto: celda(f, 'producto') != null ? String(celda(f, 'producto')).replace(/\s+/g, ' ').trim() : undefined,
-        marca: celda(f, 'marca') != null ? String(celda(f, 'marca')).replace(/\s+/g, ' ').trim() : undefined
+        marca: celda(f, 'marca') != null ? String(celda(f, 'marca')).replace(/\s+/g, ' ').trim() : undefined,
+        modulo: celda(f, 'modulo') != null ? String(celda(f, 'modulo')).trim() : ''
       };
       if (!fila.producto && !fila.codigo && !fila.id) return; // fila vacía
-      const clave = fila.codigo ? 'c:' + VJ.claveCodigo(fila.codigo) : 'n:' + VJ.normTexto(fila.producto) + '|' + VJ.normTexto(fila.marca || '');
+      const clave = fila.codigo ? 'c:' + VJ.claveModuloCodigo(fila.modulo, fila.codigo) : 'n:' + VJ.normTexto(fila.producto) + '|' + VJ.normTexto(fila.marca || '');
       if (vistosArchivo.has(clave)) { plan.duplicadosArchivo.push({ fila: nFila, texto: fila.producto || fila.codigo, primera: vistosArchivo.get(clave) }); return; }
       vistosArchivo.set(clave, nFila);
       const cambios = {};
@@ -1169,6 +1182,9 @@
       if (m.marca != null) cambios.marca = fila.marca;
       if (m.modulo != null) cambios.modulo = String(celda(f, 'modulo')).trim();
       if (m.descripcion != null) cambios.descripcion = String(celda(f, 'descripcion')).trim();
+      if (m.unidad != null) cambios.unidad = String(celda(f, 'unidad') ?? '').trim().toUpperCase();
+      const sub = m.sublinea != null ? String(celda(f, 'sublinea') ?? '').trim() : '';
+      if (m.sublinea != null) cambios.sublinea = sub;
       if (m.codigo != null && fila.codigo) cambios.codigo = fila.codigo;
       if (m.imagen != null && String(celda(f, 'imagen')).trim()) { const u = VJ.urlSegura(String(celda(f, 'imagen')).trim()); if (u) cambios.imagen = u; }
       if (m.destacado != null) cambios.destacado = /^(si|sí|x|1|true|verdadero)$/i.test(String(celda(f, 'destacado')).trim());
@@ -1181,28 +1197,33 @@
           if (hit.por === 'ID' || hit.por === 'código') plan.nombresCambian.push({ id: hit.p.id, antes: hit.p.producto, despues: fila.producto, por: hit.por });
         }
         if (m.categoria != null && String(celda(f, 'categoria')).trim()) cambios.categoria = categoriaDesdeTexto(celda(f, 'categoria'), fila.producto || hit.p.producto);
+        else if (sub && plan.recategorizar) cambios.categoria = VJ.categoriaPorSublinea(sub, fila.producto || hit.p.producto);
+        if (plan.modo === 'agotar' && hit.p.stock === 0 && cambios.stock > 0) plan.vuelven++;
         if (cambios.precio != null && cambios.precio !== hit.p.precio) plan.cambiosPrecio.push({ p: hit.p, antes: hit.p.precio, despues: cambios.precio });
         plan.actualizar.push({ id: hit.p.id, cambios, por: hit.por });
       } else {
         if (!fila.producto) { plan.errores.push({ fila: nFila, texto: fila.codigo || fila.id, motivo: 'no coincide con ningún producto y no trae nombre' }); return; }
         if (modo === 'solo-existentes') { plan.ignorados.push({ fila: nFila, texto: fila.producto }); return; }
-        if (fila.codigo && ind.porCodigo.has(VJ.claveCodigo(fila.codigo))) { plan.errores.push({ fila: nFila, texto: fila.producto, motivo: 'el código ya existe en otro producto' }); return; }
-        const cat = m.categoria != null && String(celda(f, 'categoria')).trim() ? categoriaDesdeTexto(celda(f, 'categoria'), fila.producto) : VJ.clasificar(fila.producto);
+        if (fila.codigo && (ind.porCodigo.get(VJ.claveCodigo(fila.codigo)) || []).some(p => VJ.normTexto(p.modulo) === VJ.normTexto(fila.modulo))) { plan.errores.push({ fila: nFila, texto: fila.producto, motivo: 'el código ya existe en otro producto' }); return; }
+        const cat = m.categoria != null && String(celda(f, 'categoria')).trim() ? categoriaDesdeTexto(celda(f, 'categoria'), fila.producto) : VJ.categoriaPorSublinea(sub, fila.producto);
         plan.nuevos.push(VJ.normalizarProducto({ ...cambios, producto: fila.producto, marca: fila.marca || '', codigo: fila.codigo || '', categoria: cat }));
       }
     });
     plan.eliminar = modo === 'reemplazar' ? inv.filter(p => !plan.tocados.has(p.id)) : [];
+    plan.agotar = modo === 'agotar' ? inv.filter(p => !plan.tocados.has(p.id) && p.stock > 0) : [];
+    plan.formatoInventario = ['codigo', 'producto', 'precio', 'stock', 'modulo', 'sublinea'].every(k => m[k] != null);
     planImport = plan;
     renderPlanImport();
   }
   function renderPlanImport() {
     const p = planImport, m = p.hoja.mapa;
-    const etiquetas = { id: 'ID', codigo: 'Código', producto: 'Producto', descripcion: 'Descripción', marca: 'Marca', categoria: 'Categoría', precio: 'Precio', descuento: 'Descuento', stock: 'Stock', modulo: 'Módulo', imagen: 'Imagen', destacado: 'Destacado' };
+    const etiquetas = { id: 'ID', codigo: 'Código', producto: 'Producto', descripcion: 'Descripción', marca: 'Marca', categoria: 'Categoría', precio: 'Precio', descuento: 'Descuento', stock: 'Stock', modulo: 'Módulo', unidad: 'Unidad', sublinea: 'Sublínea', imagen: 'Imagen', destacado: 'Destacado' };
     const cols = Object.entries(etiquetas).map(([k, t]) => m[k] != null ? `<span>${t} ← “${esc(p.hoja.cabecera[m[k]])}”</span>` : (['producto', 'precio'].includes(k) ? `<span class="falta">${t}: no encontrada</span>` : '')).join('');
     const grandes = p.cambiosPrecio.filter(c => c.antes > 0 && (c.despues > c.antes * 2 || c.despues < c.antes / 2));
     const sospecha = p.actualizar.length > 10 && p.nombresCambian.length > p.actualizar.length * 0.3;
     const lista = (arr, fn, max = 200) => `<div class="desplazable"><table class="tabla-mini"><tbody>${arr.slice(0, max).map(fn).join('')}</tbody></table></div>${arr.length > max ? `<p class="nota">…y ${arr.length - max} más.</p>` : ''}`;
     $('#vistaImport').innerHTML = `
+      ${p.formatoInventario ? '<p class="formato-ok">✓ Formato reconocido: <strong>Inventario General</strong> (Módulo, Código, Productos, Unidad, Stock, Precio, Unidad de Negocio, Sublínea).</p>' : ''}
       <p class="nota">Hoja <strong>${esc(p.hoja.hoja)}</strong>, encabezados en la fila ${p.hoja.filaCab + 1}.</p>
       <div class="mapa-cols">${cols}</div>
       ${sospecha ? `<p class="alerta-txt">⚠ Muchos productos cambian de nombre al emparejarlos por ID o código. Puede que el archivo sea de otro catálogo o que las columnas estén corridas. Revisa antes de aplicar.</p>` : ''}
@@ -1211,6 +1232,8 @@
         <div><b>${p.actualizar.length}</b><span>se actualizan</span></div>
         <div><b>${p.cambiosPrecio.length}</b><span>cambian de precio</span></div>
         <div><b>${p.nuevos.length}</b><span>productos nuevos</span></div>
+        ${p.modo === 'agotar' ? `<div><b>${p.agotar.length}</b><span>quedan agotados (stock 0)</span></div>` : ''}
+        ${p.vuelven ? `<div><b>${p.vuelven}</b><span>vuelven a tener stock</span></div>` : ''}
         ${p.modo === 'reemplazar' ? `<div class="rojo"><b>${p.eliminar.length}</b><span>se eliminan</span></div>` : ''}
         ${p.ignorados.length ? `<div><b>${p.ignorados.length}</b><span>nuevos ignorados</span></div>` : ''}
         <div class="${p.duplicadosArchivo.length ? 'rojo' : ''}"><b>${p.duplicadosArchivo.length}</b><span>filas repetidas (se omiten)</span></div>
@@ -1218,7 +1241,8 @@
       </div>
       ${p.cambiosPrecio.length ? `<details class="mas" ${grandes.length ? 'open' : ''}><summary>Cambios de precio (${p.cambiosPrecio.length})</summary>${lista(p.cambiosPrecio.sort((a, b) => Math.abs(b.despues - b.antes) / (b.antes || 1) - Math.abs(a.despues - a.antes) / (a.antes || 1)), c => `<tr><td>${esc(c.p.producto)}</td><td class="num">${dinero(c.antes)}</td><td class="num ${c.despues > c.antes ? 'sube' : 'baja'}">${dinero(c.despues)}</td></tr>`)}</details>` : ''}
       ${p.nombresCambian.length ? `<details class="mas"><summary>Nombres que cambian (${p.nombresCambian.length})</summary>${lista(p.nombresCambian, c => `<tr><td>ID ${c.id}</td><td>${esc(c.antes)}</td><td>→ ${esc(c.despues)}</td></tr>`)}</details>` : ''}
-      ${p.nuevos.length ? `<details class="mas"><summary>Productos nuevos (${p.nuevos.length})</summary>${lista(p.nuevos, n => `<tr><td>${esc(n.producto)}</td><td>${esc(n.marca)}</td><td>${esc(nombreCategoria(n.categoria))}</td><td class="num">${dinero(n.precio)}</td><td class="num">${n.stock}</td></tr>`)}</details>` : ''}
+      ${p.nuevos.length ? `<details class="mas"><summary>Productos nuevos (${p.nuevos.length})</summary>${lista(p.nuevos, n => `<tr><td>${esc(n.codigo)}</td><td>${esc(n.producto)}</td><td>${esc(n.marca)}</td><td>${esc(nombreCategoria(n.categoria))}${n.sublinea ? ' · ' + esc(n.sublinea) : ''}</td><td class="num">${dinero(n.precio)}</td><td class="num">${n.stock}</td></tr>`)}</details>` : ''}
+      ${p.agotar.length ? `<details class="mas"><summary>Quedarán agotados (${p.agotar.length}): no vienen en el archivo</summary>${lista(p.agotar, n => `<tr><td>${esc(n.producto)}</td><td>${esc(n.marca)}</td><td class="num">stock ${n.stock} → 0</td><td>${n.imagen ? 'conserva su foto' : ''}</td></tr>`)}</details>` : ''}
       ${p.eliminar.length ? `<details class="mas"><summary>Se eliminarán (${p.eliminar.length})</summary>${lista(p.eliminar, n => `<tr><td>${esc(n.producto)}</td><td>${esc(n.marca)}</td></tr>`)}</details>` : ''}
       ${p.duplicadosArchivo.length ? `<details class="mas"><summary>Filas repetidas en el archivo (${p.duplicadosArchivo.length})</summary>${lista(p.duplicadosArchivo, d => `<tr><td>Fila ${d.fila}</td><td>${esc(d.texto)}</td><td>repite la fila ${esc(d.primera)}</td></tr>`)}</details>` : ''}
       ${p.errores.length ? `<details class="mas" open><summary>Filas con error (${p.errores.length})</summary>${lista(p.errores, d => `<tr><td>Fila ${d.fila}</td><td>${esc(d.texto)}</td><td class="alerta-txt">${esc(d.motivo)}</td></tr>`)}</details>` : ''}
@@ -1231,6 +1255,7 @@
   function aplicarImport() {
     const p = planImport; if (!p) return;
     if (p.eliminar.length && !confirm(`Se eliminarán ${p.eliminar.length} productos que no están en el archivo. ¿Continuar?`)) return;
+    for (const x of p.agotar) { const prod = porId.get(x.id); if (prod) { prod.stock = 0; editados.add(x.id); } }
     for (const u of p.actualizar) {
       const prod = porId.get(u.id); if (!prod) continue;
       Object.assign(prod, u.cambios); editados.add(u.id);
@@ -1245,14 +1270,14 @@
     inv = VJ.normalizarInventario(inv).productos;
     reindexar(); planImport = null; $('#vistaImport').innerHTML = ''; $('#excelProductos').value = '';
     renderTodo(); marcarCambios();
-    aviso(`Listo: ${p.actualizar.length} actualizados, ${p.nuevos.length} nuevos${p.eliminar.length ? ', ' + p.eliminar.length + ' eliminados' : ''}. Revisa y publica.`, 5000);
+    aviso(`Listo: ${p.actualizar.length} actualizados, ${p.nuevos.length} nuevos${p.agotar.length ? ', ' + p.agotar.length + ' quedaron agotados' : ''}${p.eliminar.length ? ', ' + p.eliminar.length + ' eliminados' : ''}. Revisa y publica.`, 6000);
     activarTab('productos');
   }
   function exportarExcel() {
     if (typeof XLSX === 'undefined') { aviso('La librería de Excel aún está cargando.'); return; }
-    const filas = inv.map(p => ({ ID: p.id, 'Código': p.codigo, Producto: p.producto, Marca: p.marca, 'Categoría': nombreCategoria(p.categoria), 'Módulo': p.modulo, Precio: p.precio, ...(tasa ? { ['Precio final Bs (tasa ' + tasa.fecha + ')']: VJ.bolivares(VJ.precioFinal(p, idxPromos).final, tasa.tasa) } : {}), 'Descuento %': p.descuento, Stock: p.stock, Destacado: p.destacado ? 'sí' : '', Imagen: p.imagen, 'Descripción': p.descripcion }));
+    const filas = inv.map(p => ({ ID: p.id, 'Módulo': p.modulo, 'Código': p.codigo, Productos: p.producto, Unidad: p.unidad, Stock: p.stock, Precio: p.precio, 'Unidad de Negocio': p.marca, 'Sublínea': p.sublinea, 'Categoría': nombreCategoria(p.categoria), ...(tasa ? { ['Precio final Bs (tasa ' + tasa.fecha + ')']: VJ.bolivares(VJ.precioFinal(p, idxPromos).final, tasa.tasa) } : {}), 'Descuento %': p.descuento, Destacado: p.destacado ? 'sí' : '', Imagen: p.imagen, 'Descripción': p.descripcion }));
     const ws = XLSX.utils.json_to_sheet(filas);
-    ws['!cols'] = [{ wch: 6 }, { wch: 12 }, { wch: 48 }, { wch: 22 }, { wch: 20 }, { wch: 14 }, { wch: 9 }, { wch: 11 }, { wch: 8 }, { wch: 10 }, { wch: 30 }, { wch: 40 }];
+    ws['!cols'] = [{ wch: 6 }, { wch: 13 }, { wch: 13 }, { wch: 48 }, { wch: 9 }, { wch: 8 }, { wch: 9 }, { wch: 24 }, { wch: 24 }, { wch: 20 }, { wch: 14 }, { wch: 11 }, { wch: 10 }, { wch: 30 }, { wch: 40 }];
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Productos');
     XLSX.writeFile(wb, `catalogo-digimarket-${VJ.hoyISO()}.xlsx`);
   }
@@ -1360,8 +1385,8 @@
     const ids = new Set();
     for (const p of inv) { if (ids.has(p.id)) errores.push(`ID repetido: ${p.id}`); ids.add(p.id); if (!p.producto) errores.push(`Producto sin nombre (ID ${p.id})`); }
     const cods = new Map();
-    for (const p of inv) if (p.codigo) { const k = VJ.claveCodigo(p.codigo); cods.set(k, [...(cods.get(k) || []), p]); }
-    for (const [, ps] of cods) if (ps.length > 1) errores.push(`Código “${ps[0].codigo}” repetido en: ${ps.map(p => `${p.producto} (ID ${p.id})`).join(', ')}`);
+    for (const p of inv) if (p.codigo) { const k = VJ.claveModuloCodigo(p.modulo, p.codigo); cods.set(k, [...(cods.get(k) || []), p]); }
+    for (const [, ps] of cods) if (ps.length > 1) errores.push(`Código “${ps[0].codigo}” repetido en el módulo ${ps[0].modulo || '(sin módulo)'}: ${ps.map(p => `${p.producto} (ID ${p.id})`).join(', ')}`);
     const firmas = new Map();
     for (const p of inv) { const k = VJ.firmaProducto(p); firmas.set(k, [...(firmas.get(k) || []), p]); }
     for (const [, ps] of firmas) if (ps.length > 1) avisos.push(`Mismo nombre y marca: ${ps[0].producto} (IDs ${ps.map(p => p.id).join(', ')})`);
