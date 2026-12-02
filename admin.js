@@ -15,7 +15,9 @@
      Solo se guarda el SHA-256 de la clave, en mayúsculas y sin espacios
      ("Digimarket 2026" = "DIGIMARKET2026"). Después se elige la fase de trabajo.
      La misma huella está en conector.gs para leer el historial. Ver README. */
-  const HASH_CLAVE = 'ec0545d6dd7c4fde214fcd95a61682baa4899c1c7a4d304dd74a1fbe9d4e0807';
+  const HASH_CLAVE = 'ec0545d6dd7c4fde214fcd95a61682baa4899c1c7a4d304dd74a1fbe9d4e0807';   // DIGIMARKET2026
+  const HASH_ACCESO = '3fc6b9b6f17b6492fbd70fa8895bcf8a5e7c112b150dda0210276534285c0c5c';  // NMS2026 (la del botón Admin del catálogo)
+  const claveValida = h => h === HASH_CLAVE || h === HASH_ACCESO;
   const ROLES = {
     inventario: { nombre: 'Inventario', tabs: ['productos', 'promociones', 'especiales', 'vendedores', 'historial', 'importar', 'conexion'] },
     visuales:   { nombre: 'Visuales', tabs: ['fotos', 'imagenes', 'banners', 'conexion'] }
@@ -44,7 +46,7 @@
     e.preventDefault();
     if (!$('#pasoFase').hidden) return;
     const k = normClave($('#clave').value);
-    if (await sha256(k) === HASH_CLAVE) {
+    if (claveValida(await sha256(k))) {
       claveSesion = k; sesion.setItem('vj_admin_k', k);
       $('#errorAcceso').textContent = '';
       $('#pasoClave').hidden = true; $('#pasoFase').hidden = false;
@@ -861,24 +863,30 @@
   function renderHistorial() {
     $('#histContenido').hidden = false; $('#btnHistExcel').disabled = !hist.cargado;
     const { pre, desc } = filtrosHist();
-    const totalDesc = n2(desc.reduce((a, d) => a + (Number(d.descuento_total_usd) || 0), 0));
-    const totalBs = n2(desc.reduce((a, d) => a + (Number(d.descuento_total_bs) || 0), 0));
-    const conDesc = pre.filter(p => Number(p.descuento_vendedor_usd) > 0).length;
+    // Descuento de cada prepedido = por producto + sobre el pedido
+    const descPre = p => (Number(p.descuento_vendedor_usd) || 0) + (Number(p.descuento_pedido_usd) || 0);
+    const bsPre = p => p.descuento_total_bs !== '' && p.descuento_total_bs != null ? Number(p.descuento_total_bs) || 0 : descPre(p) * (Number(p.tasa_bcv) || 0);
+    const totalDesc = n2(pre.reduce((a, p) => a + descPre(p), 0));
+    const totalPedido = n2(pre.reduce((a, p) => a + (Number(p.descuento_pedido_usd) || 0), 0));
+    const totalBs = n2(pre.reduce((a, p) => a + bsPre(p), 0));
+    const conDesc = pre.filter(p => descPre(p) > 0).length;
     const ventas = n2(pre.reduce((a, p) => a + (Number(p.total_usd) || 0), 0));
     const pctProm = desc.length ? desc.reduce((a, d) => a + (Number(d.descuento_vendedor_pct) || 0), 0) / desc.length : 0;
-    const porVend = agrupar(desc, d => d.vendedor || '—', d => Number(d.descuento_total_usd) || 0).sort((a, b) => b[1] - a[1]);
+    const porVend = agrupar(pre.filter(p => descPre(p) > 0), p => p.vendedor || '—', descPre).sort((a, b) => b[1] - a[1]);
     const kpis = [[pre.length, 'Prepedidos', x => Math.round(x).toLocaleString('es-VE')], [conDesc, 'Con descuento', x => Math.round(x).toLocaleString('es-VE')],
-      [ventas, 'Total prepedidos', dinero], [totalDesc, 'Descuento otorgado', dinero], [totalBs, 'Descuento en Bs', VJ.dineroBs],
+      [ventas, 'Total prepedidos', dinero], [totalDesc, 'Descuento otorgado', dinero], [totalPedido, 'Descuento sobre pedidos', dinero], [totalBs, 'Descuento en Bs', VJ.dineroBs],
       [pctProm, '% promedio', x => x.toFixed(1) + '%']];
     $('#histKpis').innerHTML = kpis.map(([, t], i) => `<div class="kpi" style="--i:${i}"><b data-k="${i}">0</b><span>${t}</span></div>`).join('')
-      + (porVend[0] ? `<div class="kpi" style="--i:6"><b style="font-size:18px">${esc(porVend[0][0])}</b><span>Más descuento otorgado</span></div>` : '');
+      + (porVend[0] ? `<div class="kpi" style="--i:7"><b style="font-size:18px">${esc(porVend[0][0])}</b><span>Más descuento otorgado</span></div>` : '');
     kpis.forEach(([v, , fmt], i) => contarHasta($(`#histKpis [data-k="${i}"]`), v, fmt));
     $('#gVendedor').innerHTML = graficoBarras(porVend.slice(0, 10), dinero);
-    $('#gDia').innerHTML = graficoLinea(agrupar(desc, d => diaDe(d.recibido_servidor), d => Number(d.descuento_total_usd) || 0).sort((a, b) => a[0].localeCompare(b[0])), dinero, '#e2001a');
+    $('#gDia').innerHTML = graficoLinea(agrupar(pre.filter(p => descPre(p) > 0), p => diaDe(p.recibido_servidor), descPre).sort((a, b) => a[0].localeCompare(b[0])), dinero, '#e2001a');
     $('#gProducto').innerHTML = graficoBarras(agrupar(desc, d => d.producto || '—', d => Number(d.descuento_total_usd) || 0).sort((a, b) => b[1] - a[1]).slice(0, 8), dinero);
     const tasas = new Map(); hist.tasas.forEach(t => tasas.set(diaDe(t.fecha), Number(t.tasa)));
     ((tasa && tasa.historial) || []).forEach(h => { if (!tasas.has(h.fecha)) tasas.set(h.fecha, h.tasa); });
     $('#gTasa').innerHTML = graficoLinea([...tasas.entries()].filter(([f]) => (!$('#hDesde').value || f >= $('#hDesde').value) && (!$('#hHasta').value || f <= $('#hHasta').value)).sort((a, b) => a[0].localeCompare(b[0])), x => VJ.dineroBs(x), '#1f4fd1');
+    $('#tablaPre').innerHTML = `<thead><tr><th>Fecha</th><th>Prepedido</th><th>Responsable</th><th>Cliente</th><th class="num">Subtotal</th><th class="num">Desc. productos</th><th class="num">Desc. pedido</th><th class="num">Desc. total</th><th class="num">Total USD</th><th class="num">Tasa</th><th class="num">Total Bs</th></tr></thead><tbody>
+      ${pre.slice().reverse().slice(0, 1000).map(p => `<tr><td>${esc(new Date(p.recibido_servidor).toLocaleString('es-VE', { dateStyle: 'short', timeStyle: 'short' }))}</td><td><strong>${esc(p.numero)}</strong></td><td>${esc(p.vendedor)}</td><td>${esc(p.cliente)}</td><td class="num">${dinero(p.subtotal_usd)}</td><td class="num">${Number(p.descuento_vendedor_usd) ? '-' + dinero(p.descuento_vendedor_usd) : '—'}</td><td class="num">${Number(p.descuento_pedido_usd) ? `-${dinero(p.descuento_pedido_usd)}<br><small>${esc(p.descuento_pedido_pct)}%</small>` : '—'}</td><td class="num alerta-txt"><strong>${descPre(p) ? '-' + dinero(descPre(p)) : '—'}</strong>${Number(p.descuento_total_pct) ? `<br><small>${esc(p.descuento_total_pct)}%</small>` : ''}</td><td class="num"><strong>${dinero(p.total_usd)}</strong></td><td class="num">${p.tasa_bcv ? VJ.dineroBs(p.tasa_bcv) : '—'}</td><td class="num">${p.total_bs !== '' && p.total_bs != null ? VJ.dineroBs(p.total_bs) : '—'}</td></tr>`).join('') || '<tr><td colspan="11">No hay prepedidos con estos filtros.</td></tr>'}</tbody>`;
     $('#tablaHist').innerHTML = `<thead><tr><th>Fecha</th><th>Prepedido</th><th>Vendedor</th><th>Cliente</th><th>Producto</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Desc.</th><th class="num">Descuento USD</th><th class="num">Tasa</th><th class="num">Descuento Bs</th></tr></thead><tbody>
       ${desc.slice().reverse().slice(0, 1000).map(d => `<tr><td>${esc(new Date(d.recibido_servidor).toLocaleString('es-VE', { dateStyle: 'short', timeStyle: 'short' }))}</td><td>${esc(d.numero)}</td><td>${esc(d.vendedor)}</td><td>${esc(d.cliente)}</td><td>${esc(d.producto)}${d.codigo ? `<br><small>${esc(d.codigo)}</small>` : ''}</td><td class="num">${esc(d.cantidad)}</td><td class="num">${dinero(d.precio_catalogo_usd)}</td><td class="num alerta-txt">-${esc(d.descuento_vendedor_pct)}%</td><td class="num"><strong>${dinero(d.descuento_total_usd)}</strong></td><td class="num">${d.tasa_bcv ? VJ.dineroBs(d.tasa_bcv) : '—'}</td><td class="num">${d.descuento_total_bs !== '' ? VJ.dineroBs(d.descuento_total_bs) : '—'}</td></tr>`).join('') || '<tr><td colspan="11">No hay descuentos con estos filtros.</td></tr>'}</tbody>`;
   }
@@ -888,10 +896,11 @@
     const wb = XLSX.utils.book_new();
     const hoja = (filas, nombre, cols) => { const ws = XLSX.utils.json_to_sheet(filas.length ? filas : [{}]); if (cols) ws['!cols'] = cols.map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, nombre); };
     hoja(desc.map(d => ({ 'Fecha': new Date(d.recibido_servidor), 'Prepedido': d.numero, 'Vendedor': d.vendedor, 'Cliente': d.cliente, 'Código': d.codigo, 'Producto': d.producto, 'Marca': d.marca, 'Cantidad': Number(d.cantidad), 'Precio catálogo USD': Number(d.precio_catalogo_usd), 'Descuento %': Number(d.descuento_vendedor_pct), 'Precio final USD': Number(d.precio_final_usd), 'Descuento total USD': Number(d.descuento_total_usd), 'Total línea USD': Number(d.total_linea_usd), 'Tasa BCV': Number(d.tasa_bcv) || '', 'Descuento total Bs': d.descuento_total_bs === '' ? '' : Number(d.descuento_total_bs), 'Total línea Bs': d.total_linea_bs === '' ? '' : Number(d.total_linea_bs) })), 'Descuentos', [17, 11, 18, 22, 12, 40, 18, 9, 12, 10, 12, 14, 12, 10, 14, 14]);
-    hoja(pre.map(p => ({ 'Prepedido': p.numero, 'Fecha': new Date(p.recibido_servidor), 'Vendedor': p.vendedor, 'Cliente': p.cliente, 'Teléfono': p.telefono, 'Artículos': Number(p.articulos), 'Subtotal USD': Number(p.subtotal_usd), 'Ahorro promociones USD': Number(p.ahorro_promociones_usd), 'Descuento vendedor USD': Number(p.descuento_vendedor_usd), 'Total USD': Number(p.total_usd), 'Tasa BCV': Number(p.tasa_bcv) || '', 'Fecha tasa': p.fecha_tasa, 'Total Bs': p.total_bs === '' ? '' : Number(p.total_bs) })), 'Prepedidos', [11, 17, 18, 22, 14, 9, 12, 14, 14, 11, 10, 11, 14]);
+    hoja(pre.map(p => ({ 'Prepedido': p.numero, 'Fecha': new Date(p.recibido_servidor), 'Vendedor': p.vendedor, 'Cliente': p.cliente, 'Teléfono': p.telefono, 'Artículos': Number(p.articulos), 'Subtotal USD': Number(p.subtotal_usd), 'Ahorro promociones USD': Number(p.ahorro_promociones_usd), 'Descuento por producto USD': Number(p.descuento_vendedor_usd) || 0, 'Descuento sobre pedido %': Number(p.descuento_pedido_pct) || 0, 'Descuento sobre pedido USD': Number(p.descuento_pedido_usd) || 0, 'Descuento total USD': n2((Number(p.descuento_vendedor_usd) || 0) + (Number(p.descuento_pedido_usd) || 0)), 'Descuento total %': Number(p.descuento_total_pct) || 0, 'Total USD': Number(p.total_usd), 'Tasa BCV': Number(p.tasa_bcv) || '', 'Fecha tasa': p.fecha_tasa, 'Total Bs': p.total_bs === '' ? '' : Number(p.total_bs), 'Descuento total Bs': p.descuento_total_bs === '' || p.descuento_total_bs == null ? '' : Number(p.descuento_total_bs) })), 'Prepedidos', [11, 17, 18, 22, 14, 9, 12, 14, 14, 13, 14, 14, 12, 11, 10, 11, 14, 14]);
     const porV = new Map();
     desc.forEach(d => { const k = d.vendedor || '—'; const o = porV.get(k) || { 'Vendedor': k, 'Productos descontados': 0, 'Descuento total USD': 0, 'Descuento total Bs': 0, '% promedio': 0 }; o['Productos descontados']++; o['Descuento total USD'] = n2(o['Descuento total USD'] + (Number(d.descuento_total_usd) || 0)); o['Descuento total Bs'] = n2(o['Descuento total Bs'] + (Number(d.descuento_total_bs) || 0)); o['% promedio'] += Number(d.descuento_vendedor_pct) || 0; porV.set(k, o); });
-    hoja([...porV.values()].map(o => ({ ...o, '% promedio': n2(o['% promedio'] / o['Productos descontados']), 'Prepedidos': pre.filter(p => (p.vendedor || '—') === o.Vendedor).length })), 'Resumen por vendedor', [22, 12, 14, 14, 11, 11]);
+    pre.forEach(p => { const k = p.vendedor || '—'; if (!porV.has(k) && !(Number(p.descuento_pedido_usd) > 0)) return; const o = porV.get(k) || { 'Vendedor': k, 'Productos descontados': 0, 'Descuento total USD': 0, 'Descuento total Bs': 0, '% promedio': 0 }; o['Descuento sobre pedidos USD'] = n2((o['Descuento sobre pedidos USD'] || 0) + (Number(p.descuento_pedido_usd) || 0)); porV.set(k, o); });
+    hoja([...porV.values()].map(o => ({ 'Vendedor': o.Vendedor, 'Prepedidos': pre.filter(p => (p.vendedor || '—') === o.Vendedor).length, 'Productos descontados': o['Productos descontados'], 'Descuento por producto USD': o['Descuento total USD'], 'Descuento sobre pedidos USD': o['Descuento sobre pedidos USD'] || 0, 'Descuento total USD': n2(o['Descuento total USD'] + (o['Descuento sobre pedidos USD'] || 0)), '% promedio por producto': o['Productos descontados'] ? n2(o['% promedio'] / o['Productos descontados']) : 0 })), 'Resumen por vendedor', [22, 11, 12, 16, 16, 14, 14]);
     const tasas = new Map(); hist.tasas.forEach(t => tasas.set(diaDe(t.fecha), { 'Fecha': diaDe(t.fecha), 'Tasa BCV (Bs/USD)': Number(t.tasa), 'Fuente': t.fuente }));
     ((tasa && tasa.historial) || []).forEach(h => { if (!tasas.has(h.fecha)) tasas.set(h.fecha, { 'Fecha': h.fecha, 'Tasa BCV (Bs/USD)': h.tasa, 'Fuente': h.fuente }); });
     hoja([...tasas.values()].sort((a, b) => a.Fecha.localeCompare(b.Fecha)), 'Tasas BCV', [12, 16, 30]);
@@ -2069,4 +2078,10 @@
   sesion.removeItem('vj_admin'); // marca de la versión anterior
   const rolGuardado = sesion.getItem('vj_admin_rol');
   if (ROLES[rolGuardado] && claveSesion) entrar(rolGuardado);
+  else if (claveSesion) sha256(claveSesion).then(h => {
+    // Viene del catálogo con la clave de acceso: no se pide otra, solo la fase
+    if (!claveValida(h)) return;
+    $('#pasoClave').hidden = true; $('#pasoFase').hidden = false;
+    const f = $('#pasoFase .fase'); f && f.focus();
+  });
 })();

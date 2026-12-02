@@ -8,8 +8,8 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0a2687">
 <link rel="icon" type="image/png" href="favicon.png">
-<link rel="stylesheet" href="tienda.css">
-<link rel="stylesheet" href="admin.css">
+<link rel="stylesheet" href="tienda.css?v=20261202c">
+<link rel="stylesheet" href="admin.css?v=20261202c">
 </head>
 <body class="admin">
 
@@ -276,13 +276,17 @@
       <div id="histContenido" hidden>
         <div class="kpis kpis-hist" id="histKpis"></div>
         <div class="graficos">
-          <figure class="tarjeta-adm grafico"><figcaption>Descuento por vendedor (USD)</figcaption><div id="gVendedor"></div></figure>
+          <figure class="tarjeta-adm grafico"><figcaption>Descuento por responsable (USD)</figcaption><div id="gVendedor"></div></figure>
           <figure class="tarjeta-adm grafico"><figcaption>Descuento por día (USD)</figcaption><div id="gDia"></div></figure>
           <figure class="tarjeta-adm grafico"><figcaption>Productos más descontados (USD)</figcaption><div id="gProducto"></div></figure>
           <figure class="tarjeta-adm grafico"><figcaption>Tasa BCV registrada (Bs por USD)</figcaption><div id="gTasa"></div></figure>
         </div>
         <div class="tarjeta-adm">
-          <h2>Detalle de descuentos</h2>
+          <h2>Histórico de prepedidos y descuento sobre el pedido</h2>
+          <div class="desplazable" style="max-height:520px"><table class="tabla-mini" id="tablaPre"></table></div>
+        </div>
+        <div class="tarjeta-adm">
+          <h2>Detalle de descuentos por producto</h2>
           <div class="desplazable" style="max-height:520px"><table class="tabla-mini" id="tablaHist"></table></div>
         </div>
       </div>
@@ -387,10 +391,10 @@
 <div class="aviso-flotante" id="avisoFlotante" role="status" aria-live="polite"></div>
 
 <script src="xlsx.full.min.js" defer></script>
-<script src="legal.js"></script>
-<script src="conector.js"></script>
-<script src="consentimiento.js"></script>
-<script src="comun.js"></script>
-<script src="admin.js"></script>
+<script src="legal.js?v=20261202c"></script>
+<script src="conector.js?v=20261202c"></script>
+<script src="consentimiento.js?v=20261202c"></script>
+<script src="comun.js?v=20261202c"></script>
+<script src="admin.js?v=20261202c"></script>
 </body>
 </html>

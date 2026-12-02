@@ -20,17 +20,17 @@
  * Si cambias este código: Implementar > Administrar implementaciones > Editar > Versión: Nueva.
  * Así la URL /exec no cambia.
  *
- * La lectura del historial exige la clave de los paneles (DIGIMARKET2026). Aquí solo se
- * guarda su huella SHA-256 (en mayúsculas y sin espacios). Para cambiar la clave,
- * reemplaza CLAVE_HASH por la huella de la nueva (ver README).
+ * La lectura del historial exige la clave de los paneles (DIGIMARKET2026 o NMS2026). Aquí solo
+ * se guardan sus huellas SHA-256 (en mayúsculas y sin espacios), en CLAVE_HASHES (ver README).
  */
 
-const CLAVE_HASH = 'ec0545d6dd7c4fde214fcd95a61682baa4899c1c7a4d304dd74a1fbe9d4e0807';
-const VERSION = '1.0';
+const CLAVE_HASHES = ['ec0545d6dd7c4fde214fcd95a61682baa4899c1c7a4d304dd74a1fbe9d4e0807', '3fc6b9b6f17b6492fbd70fa8895bcf8a5e7c112b150dda0210276534285c0c5c']; // DIGIMARKET2026 y NMS2026
+const VERSION = '1.1';
 
 const HOJAS = {
   Prepedidos: ['numero', 'recibido_servidor', 'registrado_en', 'vendedor_id', 'vendedor', 'cliente', 'telefono', 'direccion', 'nota',
-    'articulos', 'subtotal_usd', 'ahorro_promociones_usd', 'descuento_vendedor_usd', 'total_usd', 'tasa_bcv', 'fecha_tasa', 'total_bs',
+    'articulos', 'subtotal_usd', 'ahorro_promociones_usd', 'descuento_vendedor_usd', 'descuento_pedido_pct', 'descuento_pedido_usd',
+    'descuento_total_usd', 'descuento_total_pct', 'total_usd', 'tasa_bcv', 'fecha_tasa', 'total_bs', 'descuento_total_bs',
     'lineas_json', 'dispositivo', 'id'],
   Descuentos: ['numero', 'recibido_servidor', 'registrado_en', 'vendedor_id', 'vendedor', 'cliente', 'producto_id', 'codigo', 'producto', 'marca',
     'cantidad', 'precio_catalogo_usd', 'descuento_vendedor_pct', 'precio_final_usd', 'descuento_unitario_usd', 'descuento_total_usd',
@@ -84,8 +84,9 @@ function registrarPrepedido(p) {
     const num = x => { const r = Number(x); return isFinite(r) ? Math.round(r * 100) / 100 : 0; };
     const txt = (x, max) => String(x == null ? '' : x).slice(0, max || 200);
     hoja.appendRow([numero, ahora, txt(p.registrado_en, 40), txt(v.id, 40), txt(v.nombre, 60), txt(c.nombre, 80), txt(c.telefono, 30),
-      txt(c.direccion, 200), txt(c.nota, 300), num(t.unidades), num(t.base), num(t.ahorro), num(t.vendedor), num(t.final),
-      Number(tasa.tasa) || '', txt(tasa.fecha, 12), tasa.tasa ? num(t.final * tasa.tasa) : '',
+      txt(c.direccion, 200), txt(c.nota, 300), num(t.unidades), num(t.base), num(t.ahorro), num(t.vendedor), num(t.pedidoPct), num(t.pedido),
+      num(t.descTotal), num(t.descTotalPct), num(t.final),
+      Number(tasa.tasa) || '', txt(tasa.fecha, 12), tasa.tasa ? num(t.final * tasa.tasa) : '', tasa.tasa ? num(num(t.descTotal) * tasa.tasa) : '',
       JSON.stringify(p.lineas).slice(0, 45000), txt(p.dispositivo, 40), txt(p.id, 60)]);
     const desc = obtenerHoja('Descuentos');
     const filas = p.lineas.filter(l => Number(l.dv) > 0).map(l => {
@@ -145,7 +146,7 @@ function exigirClave(clave) {
   const norm = String(clave || '').toUpperCase().replace(/\s+/g, '');
   const bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, norm, Utilities.Charset.UTF_8);
   const hex = bytes.map(b => ('0' + (b & 0xff).toString(16)).slice(-2)).join('');
-  if (hex !== CLAVE_HASH) throw new Error('clave incorrecta');
+  if (CLAVE_HASHES.indexOf(hex) < 0) throw new Error('clave incorrecta');
 }
 function obtenerHoja(nombre) {
   const libro = SpreadsheetApp.getActiveSpreadsheet();

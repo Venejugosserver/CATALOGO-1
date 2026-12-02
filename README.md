@@ -55,7 +55,7 @@ Al publicar, el panel **lee la versión más reciente de GitHub** y aplica encim
 ## Paso entre el catálogo y el panel administrativo
 
 - En el catálogo, el botón **Admin** (escudo, junto a “Mi pedido”) pide la clave de acceso **`NMS2026`** y abre el panel. Si alguien abre `admin.html` directamente, vuelve al catálogo y se le pide esa clave.
-- Dentro del panel se sigue entrando con **`DIGIMARKET2026`** y eligiendo la fase.
+- Con `NMS2026` se entra directo a elegir la fase, sin otra clave. Si alguien llega a la pantalla de acceso del panel, sirven `NMS2026` o `DIGIMARKET2026`.
 - En el panel, el botón **Catálogo** vuelve al catálogo sin pedir clave. “Salir” cierra el panel y vuelve a pedir `NMS2026` la próxima vez.
 - La huella de `NMS2026` está en `comun.js` (`hashClaveAcceso`).
 
@@ -65,6 +65,8 @@ En “Mi pedido” cada producto tiene, junto al precio, la casilla **“Desc.�
 
 - **Clave de un vendedor** registrado en el panel (pestaña Vendedores): el responsable es ese vendedor y el tope es el suyo.
 - **Clave de los paneles, `DIGIMARKET2026`**: el responsable es el nombre escrito y el tope es 50 % por producto (`topeClavePanel` en `comun.js`).
+
+Además, debajo de los productos está **“Descuento sobre el pedido”**: un % que se aplica al total después de los descuentos por producto, con el mismo tope. El detalle del pedido muestra el descuento por producto, el descuento sobre el pedido y el **descuento total del pedido** (en dólares, % del subtotal y bolívares). Todo queda en el prepedido registrado y en el histórico del panel (tabla “Histórico de prepedidos”, gráficos e indicadores, y el Excel).
 
 Al tocar la casilla bloqueada, el carrito lleva al campo de la clave. El responsable aparece en el carrito, en el pedido descargado o copiado, y en el historial del panel.
 
