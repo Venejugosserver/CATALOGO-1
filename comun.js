@@ -27,7 +27,7 @@
       { nombre: 'PyDolarVe (BCV)', url: 'https://pydolarve.org/api/v1/dollar?page=bcv&monitor=usd' }
     ],
     tasaVieja: 4, // días tras los cuales la tasa se marca como desactualizada
-    // Clave única de los paneles (DIGIMARKET2026): también desbloquea el descuento
+    // Clave de descuento (DIGIMARKET2026): desbloquea el descuento
     // en el carrito. Solo se guarda su huella SHA-256 (mayúsculas, sin espacios).
     hashClavePanel: 'ec0545d6dd7c4fde214fcd95a61682baa4899c1c7a4d304dd74a1fbe9d4e0807',
     // Clave para pasar del catálogo al panel administrativo (NMS2026), solo su huella

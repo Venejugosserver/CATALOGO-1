@@ -11,13 +11,13 @@
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
-  /* ---------- Acceso: una sola clave para todos los paneles ----------
-     Solo se guarda el SHA-256 de la clave, en mayúsculas y sin espacios
-     ("Digimarket 2026" = "DIGIMARKET2026"). Después se elige la fase de trabajo.
-     La misma huella está en conector.gs para leer el historial. Ver README. */
-  const HASH_CLAVE = 'ec0545d6dd7c4fde214fcd95a61682baa4899c1c7a4d304dd74a1fbe9d4e0807';   // DIGIMARKET2026
-  const HASH_ACCESO = '3fc6b9b6f17b6492fbd70fa8895bcf8a5e7c112b150dda0210276534285c0c5c';  // NMS2026 (la del botón Admin del catálogo)
-  const claveValida = h => h === HASH_CLAVE || h === HASH_ACCESO;
+  /* ---------- Acceso al panel: una sola clave, NMS2026 ----------
+     Solo se guarda su SHA-256, en mayúsculas y sin espacios ("nms 2026" = "NMS2026").
+     Después se elige la fase de trabajo. La misma huella está en comun.js (botón Admin)
+     y en conector.gs (lectura del historial). Ver README. */
+  // Única clave de entrada al panel administrativo: NMS2026 (la misma del botón Admin del catálogo)
+  const HASH_ACCESO = '3fc6b9b6f17b6492fbd70fa8895bcf8a5e7c112b150dda0210276534285c0c5c';
+  const claveValida = h => h === HASH_ACCESO;
   const ROLES = {
     inventario: { nombre: 'Inventario', tabs: ['productos', 'promociones', 'especiales', 'vendedores', 'historial', 'importar', 'conexion'] },
     visuales:   { nombre: 'Visuales', tabs: ['fotos', 'imagenes', 'banners', 'conexion'] }

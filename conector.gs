@@ -20,12 +20,12 @@
  * Si cambias este código: Implementar > Administrar implementaciones > Editar > Versión: Nueva.
  * Así la URL /exec no cambia.
  *
- * La lectura del historial exige la clave de los paneles (DIGIMARKET2026 o NMS2026). Aquí solo
+ * La lectura del historial exige la clave del panel administrativo (NMS2026). Aquí solo
  * se guardan sus huellas SHA-256 (en mayúsculas y sin espacios), en CLAVE_HASHES (ver README).
  */
 
-const CLAVE_HASHES = ['ec0545d6dd7c4fde214fcd95a61682baa4899c1c7a4d304dd74a1fbe9d4e0807', '3fc6b9b6f17b6492fbd70fa8895bcf8a5e7c112b150dda0210276534285c0c5c']; // DIGIMARKET2026 y NMS2026
-const VERSION = '1.1';
+const CLAVE_HASHES = ['3fc6b9b6f17b6492fbd70fa8895bcf8a5e7c112b150dda0210276534285c0c5c']; // NMS2026, la clave del panel administrativo
+const VERSION = '1.2';
 
 const HOJAS = {
   Prepedidos: ['numero', 'recibido_servidor', 'registrado_en', 'vendedor_id', 'vendedor', 'cliente', 'telefono', 'direccion', 'nota',

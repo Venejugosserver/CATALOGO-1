@@ -42,10 +42,10 @@ La primera vez que alguien abre el catálogo o el panel aparece la ventana **“
 
 | Fase | Clave | Qué puede hacer | Qué NO puede tocar |
 |---|---|---|---|
-| **Inventario** | `DIGIMARKET2026` | Productos, precios, stock, códigos, categorías, descuentos, promociones (fechas, % y productos), importar Excel, restaurar respaldos. | Fotos y banners. |
-| **Visuales** | `DIGIMARKET2026` | Fotos de productos (una por una, galería o en lote) y banners de las promociones. | Precios, stock, nombres, promociones. |
+| **Inventario** | `NMS2026` | Productos, precios, stock, códigos, categorías, descuentos, promociones (fechas, % y productos), importar Excel, restaurar respaldos. | Fotos y banners. |
+| **Visuales** | `NMS2026` | Fotos de productos (una por una, galería o en lote) y banners de las promociones. | Precios, stock, nombres, promociones. |
 
-- **Una sola clave para todos los paneles: `DIGIMARKET2026`.** Después de escribirla eliges la fase (Inventario o Visuales). No distingue mayúsculas ni espacios.
+- **Una sola clave para entrar al panel: `NMS2026`.** Después eliges la fase (Inventario o Visuales). No distingue mayúsculas ni espacios. `DIGIMARKET2026` queda solo para desbloquear el descuento en el carrito.
 - El botón **Salir** cierra la fase. Cada fase ve solo sus pestañas.
 
 ### Pueden trabajar al mismo tiempo
@@ -55,7 +55,7 @@ Al publicar, el panel **lee la versión más reciente de GitHub** y aplica encim
 ## Paso entre el catálogo y el panel administrativo
 
 - En el catálogo, el botón **Admin** (escudo, junto a “Mi pedido”) pide la clave de acceso **`NMS2026`** y abre el panel. Si alguien abre `admin.html` directamente, vuelve al catálogo y se le pide esa clave.
-- Con `NMS2026` se entra directo a elegir la fase, sin otra clave. Si alguien llega a la pantalla de acceso del panel, sirven `NMS2026` o `DIGIMARKET2026`.
+- **La única clave de entrada al panel administrativo es `NMS2026`.** Con ella se entra directo a elegir la fase (Inventario o Visuales).
 - En el panel, el botón **Catálogo** vuelve al catálogo sin pedir clave. “Salir” cierra el panel y vuelve a pedir `NMS2026` la próxima vez.
 - La huella de `NMS2026` está en `comun.js` (`hashClaveAcceso`).
 
@@ -64,7 +64,7 @@ Al publicar, el panel **lee la versión más reciente de GitHub** y aplica encim
 En “Mi pedido” cada producto tiene, junto al precio, la casilla **“Desc.”** y el campo **%**. Están bloqueados hasta que alguien escribe el **responsable** del descuento y una clave, y pulsa “Desbloquear”:
 
 - **Clave de un vendedor** registrado en el panel (pestaña Vendedores): el responsable es ese vendedor y el tope es el suyo.
-- **Clave de los paneles, `DIGIMARKET2026`**: el responsable es el nombre escrito y el tope es 50 % por producto (`topeClavePanel` en `comun.js`).
+- **Clave de descuento, `DIGIMARKET2026`**: el responsable es el nombre escrito y el tope es 50 % por producto (`topeClavePanel` en `comun.js`).
 
 Además, debajo de los productos está **“Descuento sobre el pedido”**: un % que se aplica al total después de los descuentos por producto, con el mismo tope. El detalle del pedido muestra el descuento por producto, el descuento sobre el pedido y el **descuento total del pedido** (en dólares, % del subtotal y bolívares). Todo queda en el prepedido registrado y en el histórico del panel (tabla “Histórico de prepedidos”, gráficos e indicadores, y el Excel).
 
@@ -82,7 +82,7 @@ El conector (`conector.gs`, un Google Apps Script con una hoja de Google) une la
 - **En el panel (fase Inventario)**, la pestaña **“Historial y estadísticas”** lee esos registros: indicadores, gráficos por vendedor, por día, por producto y de la tasa BCV, y el detalle de cada descuento. **“Exportar a Excel”** descarga un libro con las hojas Descuentos, Prepedidos, Resumen por vendedor y Tasas BCV.
 - **Tasa BCV**: cada vez que se aplica una tasa en el panel, se guarda en el histórico del conector y en `tasa.json` (campo `historial`).
 
-**Instalación (una vez):** sigue los pasos al inicio de `conector.gs` y pega la URL `/exec` en `conector.js`. El conector también guarda las aceptaciones de los documentos legales, así que reemplaza a `consentimientos.gs`. La lectura del historial exige la clave `DIGIMARKET2026`; su huella está en `conector.gs` y en `admin.js` (si cambias la clave, cámbiala en ambos).
+**Instalación (una vez):** sigue los pasos al inicio de `conector.gs` y pega la URL `/exec` en `conector.js`. El conector también guarda las aceptaciones de los documentos legales, así que reemplaza a `consentimientos.gs`. La lectura del historial exige la clave del panel, `NMS2026`; su huella está en `conector.gs`, `admin.js` y `comun.js` (si cambias la clave, cámbiala en los tres).
 
 **Límite a tener en cuenta:** el conector acepta registros desde cualquier navegador, porque el catálogo es público. Cada registro indica qué vendedor lo hizo: confírmalo con él antes de facturar un descuento.
 
