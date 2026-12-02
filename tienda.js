@@ -19,9 +19,9 @@
   let promos = [];
   let idxPromos = new Map();
   let especiales = [], vendedores = [];
-  let tasa = null; // { tasa, fecha, ... } o null si no hay tasa publicada
+  let tasa = null, tasaEnVivo = false; // { tasa, fecha, ... } o null si no hay tasa publicada
   const enBs = usd => tasa ? VJ.dineroBs(VJ.bolivares(usd, tasa.tasa)) : '';
-  let vendedorDesbloqueado = null, intentosFallidos = 0, bloqueoHasta = 0;
+  let vendedorDesbloqueado = null, intentosFallidos = 0, bloqueoHasta = 0, responsableTecleado = '';
   const precios = new Map(); // id → resultado de VJ.precioFinal (caché)
 
   const estado = { q: '', cat: '', marcas: new Set(), min: '', max: '', desc: 0, disp: false, orden: 'relevancia', pag: 1, promo: '', ofertas: false };
@@ -47,6 +47,7 @@
     vendedores = rven.status === 'fulfilled' ? VJ.normalizarVendedores(rven.value.data).filter(v => v.activo && v.hash && v.sal) : [];
     idxPromos = VJ.indicePromos([...promos, ...VJ.especialesComoPromos(especiales)]);
     tasa = rtasa.status === 'fulfilled' ? VJ.normalizarTasa(rtasa.value.data) : null;
+    tasaEnVivo = false;
     mostrarTasa();
     precios.clear();
     for (const p of productos) precios.set(p.id, VJ.precioFinal(p, idxPromos));
@@ -64,7 +65,7 @@
     const chip = $('#tasaChip'), pie = $('#tasaPie');
     if (!tasa) { chip.hidden = true; pie.textContent = 'Precios en USD'; return; }
     const vieja = VJ.diasDesde(tasa.fecha) > TIENDA.tasaVieja;
-    const txt = `Tasa BCV: ${VJ.dineroBs(tasa.tasa)} por USD${tasa.fecha ? ' · ' + fechaTasa() : ''}`;
+    const txt = `Tasa BCV${tasaEnVivo ? ' (consulta automática)' : ''}: ${VJ.dineroBs(tasa.tasa)} por USD${tasa.fecha ? ' · ' + fechaTasa() : ''}`;
     chip.hidden = false; chip.textContent = txt; chip.classList.toggle('vieja', vieja);
     chip.title = vieja ? 'Esta tasa no es de hoy. El monto definitivo se calcula con la tasa BCV del día del pago.' : 'Monto en bolívares referencial. El definitivo se calcula con la tasa BCV del día del pago.';
     pie.textContent = `Precios en USD y en bolívares (${txt})`;
@@ -565,7 +566,7 @@
     // Descuentos de vendedor: el vendedor debe seguir activo y dentro de su tope
     const conDv = Object.values(pedido.items).filter(it => it.dvActivo);
     if (conDv.length) {
-      const v = pedido.vendedor && vendedores.find(x => x.id === pedido.vendedor.id);
+      const v = pedido.vendedor && (pedido.vendedor.id.startsWith('resp-') ? { ...pedido.vendedor, maxDescuento: TIENDA.topeClavePanel } : vendedores.find(x => x.id === pedido.vendedor.id));
       if (!v) {
         conDv.forEach(it => { it.dvActivo = false; it.dv = 0; });
         pedido.vendedor = null;
@@ -627,17 +628,19 @@
 
   function cajaVendedor() {
     const v = vendedorDesbloqueado;
-    if (!vendedores.length) return `<div class="caja-vendedor sin">
-        <div class="cv-texto"><strong><svg class="candado" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path class="arco" d="M8 11V8a4 4 0 0 1 8 0v3"/></svg> Descuento de vendedor</strong><span>Bloqueado. Todavía no hay vendedores registrados: se registran en el panel administrativo, pestaña “Vendedores”.</span></div></div>`;
     if (v) return `<div class="caja-vendedor abierta">
-        <div class="cv-texto"><strong><svg class="candado abierto" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path class="arco" d="M8 11V8a4 4 0 0 1 7.5-2"/></svg> Descuentos de vendedor activos</strong><span>Autoriza: ${esc(v.nombre)} · hasta ${v.maxDescuento}% por producto. Marca la casilla junto al precio de cada producto.</span></div>
+        <div class="cv-texto"><strong><svg class="candado abierto" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path class="arco" d="M8 11V8a4 4 0 0 1 7.5-2"/></svg> Descuentos activos</strong><span>Responsable: <b class="responsable">${esc(v.nombre)}</b> · hasta ${v.maxDescuento}% por producto. Marca “Desc.” junto al precio y escribe el porcentaje.</span></div>
         <div class="cv-acciones"><button class="btn btn-primario btn-mini" data-vendedor="registrar">Registrar prepedido</button><button class="btn btn-mini" data-vendedor="bloquear">Bloquear</button></div></div>`;
     const espera = Math.ceil((bloqueoHasta - Date.now()) / 1000);
-    return `<div class="caja-vendedor">
-        <div class="cv-texto"><strong><svg class="candado" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path class="arco" d="M8 11V8a4 4 0 0 1 8 0v3"/></svg> Descuento de vendedor</strong><span>${pedido.vendedor ? `Descuentos autorizados por ${esc(pedido.vendedor.nombre)}. Para cambiarlos o registrar el prepedido, ingresa una clave de vendedor.` : 'Solo para vendedores autorizados: desbloquea para aplicar descuentos y registrar el prepedido.'}</span></div>
+    const nombres = vendedores.map(x => `<option value="${esc(x.nombre)}">`).join('');
+    return `<div class="caja-vendedor" id="cajaVendedor">
+        <div class="cv-texto"><strong><svg class="candado" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path class="arco" d="M8 11V8a4 4 0 0 1 8 0v3"/></svg> Descuento del responsable</strong><span>${pedido.vendedor ? `Descuentos autorizados por ${esc(pedido.vendedor.nombre)}. Para cambiarlos o registrar el prepedido, desbloquea de nuevo.` : 'Escribe quién es el responsable del descuento y su clave para desbloquear la casilla “Desc.” de cada producto.'}</span></div>
         <div class="fila-clave">
-          <label class="sr-only" for="claveVendedor">Clave de vendedor</label>
-          <input type="password" id="claveVendedor" placeholder="Clave de vendedor" autocomplete="off" ${espera > 0 ? 'disabled' : ''}>
+          <label class="sr-only" for="responsableDesc">Responsable del descuento</label>
+          <input id="responsableDesc" list="listaResponsables" placeholder="Responsable (nombre)" autocomplete="off" value="${esc(responsableTecleado)}" ${espera > 0 ? 'disabled' : ''}>
+          <datalist id="listaResponsables">${nombres}</datalist>
+          <label class="sr-only" for="claveVendedor">Clave</label>
+          <input type="password" id="claveVendedor" placeholder="Clave" autocomplete="off" ${espera > 0 ? 'disabled' : ''}>
           <button class="btn btn-azul" data-vendedor="desbloquear" ${espera > 0 ? 'disabled' : ''}>Desbloquear</button>
         </div>
         <div class="error-clave" id="errorClave" aria-live="polite">${espera > 0 ? `Demasiados intentos. Espera ${espera} segundos.` : ''}</div></div>`;
@@ -704,8 +707,8 @@
           <div class="s">${esc(p.marca)}${p.unidad ? ' · ' + esc(VJ.nombreUnidad(p.unidad)) : ''}${p.codigo ? ' · Cód. ' + esc(p.codigo) : ''}</div>
           <div class="precio-fila">
             <span class="pu">${dinero(unitC / 100)} c/u${pr.descuento ? ` <span class="ahorro">(-${pr.descuento}%)</span>` : ''}</span>
-            <label class="dv-check${bloqueado ? ' bloqueado' : ''}" title="${bloqueado ? 'Bloqueado: requiere la clave de un vendedor' : 'Descuento de vendedor'}"><input type="checkbox" data-linea="dv-check" ${it.dvActivo ? 'checked' : ''} ${bloqueado ? 'disabled' : ''} aria-label="Descuento de vendedor para ${esc(p.producto)}"><span>${bloqueado ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>' : ''}Desc.</span></label>
-            ${it.dvActivo ? `<span class="dv-pct"><input type="text" inputmode="decimal" data-linea="dv" value="${it.dv || ''}" placeholder="0" ${bloqueado ? 'disabled' : ''} aria-label="Porcentaje de descuento de vendedor para ${esc(p.producto)}">%</span>` : ''}
+            <label class="dv-check${bloqueado ? ' bloqueado' : ''}" title="${bloqueado ? 'Bloqueado: desbloquea con la clave del responsable' : 'Descuento del responsable'}"><input type="checkbox" data-linea="dv-check" ${it.dvActivo ? 'checked' : ''} aria-label="Descuento para ${esc(p.producto)}"><span>${bloqueado ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>' : ''}Desc.</span></label>
+            <span class="dv-pct${bloqueado ? ' bloqueado' : ''}"><input type="text" inputmode="decimal" data-linea="dv" value="${it.dvActivo && it.dv ? it.dv : ''}" placeholder="0" ${bloqueado ? 'readonly' : ''} aria-label="Porcentaje de descuento para ${esc(p.producto)}">%</span>
           </div>
           <div class="cantidad">
             <button type="button" data-linea="menos" aria-label="Restar uno">−</button>
@@ -803,8 +806,16 @@
     const inp = $('#claveVendedor'); if (!inp || Date.now() < bloqueoHasta) return;
     const clave = inp.value;
     if (!clave) { $('#errorClave').textContent = 'Escribe la clave.'; inp.focus(); return; }
+    const resp = ($('#responsableDesc') ? $('#responsableDesc').value : '').replace(/\s+/g, ' ').trim();
+    responsableTecleado = resp;
     const btn = $('[data-vendedor="desbloquear"]'); btn.disabled = true; btn.textContent = 'Verificando…';
-    const v = await VJ.identificarVendedor(clave, vendedores);
+    let v = await VJ.identificarVendedor(clave, vendedores);
+    if (!v && await VJ.esClavePanel(clave)) {
+      // Clave de los paneles: el descuento queda a nombre del responsable escrito
+      if (!resp) { btn.disabled = false; btn.textContent = 'Desbloquear'; $('#errorClave').textContent = 'Escribe el nombre del responsable del descuento.'; $('#responsableDesc').focus(); return; }
+      const registrado = vendedores.find(x => VJ.normTexto(x.nombre) === VJ.normTexto(resp));
+      v = registrado ? { ...registrado, maxDescuento: Math.max(registrado.maxDescuento, TIENDA.topeClavePanel) } : { id: 'resp-' + VJ.normTexto(resp).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30), nombre: resp.slice(0, 60), maxDescuento: TIENDA.topeClavePanel, panel: true };
+    }
     if (!v) {
       intentosFallidos++;
       if (intentosFallidos >= 5) { intentosFallidos = 0; bloqueoHasta = Date.now() + 30000; setTimeout(() => { if ($('#hojaCarrito').classList.contains('abierta')) renderCarrito(); }, 30100); }
@@ -818,6 +829,14 @@
       aviso(`Los descuentos ahora quedan autorizados por ${v.nombre}.`);
     } else aviso(`Hola, ${v.nombre}. Ya puedes aplicar descuentos.`);
     renderCarrito();
+  }
+  function pedirDesbloqueo() {
+    aviso('Para aplicar el descuento, escribe el responsable y la clave, y pulsa “Desbloquear”.', 3500);
+    const caja = $('#cajaVendedor'); if (!caja) return;
+    caja.scrollIntoView({ behavior: reducirMov.matches ? 'auto' : 'smooth', block: 'center' });
+    caja.classList.remove('llamar'); void caja.offsetWidth; caja.classList.add('llamar');
+    const i = $('#responsableDesc'); const k = $('#claveVendedor');
+    (i && !i.value ? i : k) && (i && !i.value ? i : k).focus({ preventScroll: true });
   }
   function atribuirVendedor() {
     const hay = Object.values(pedido.items).some(it => it.dvActivo && it.dv > 0);
@@ -971,6 +990,7 @@
       if (lin && lin.dataset.linea !== 'valor') {
         const id = Number(lin.closest('[data-id]').dataset.id);
         const it = pedido.items[id]; if (!it) return;
+        if (lin.dataset.linea === 'dv' && !vendedorDesbloqueado && !pedido.registro) { pedirDesbloqueo(); return; }
         if (lin.dataset.linea === 'mas') cambiarCantidad(id, it.q + 1);
         if (lin.dataset.linea === 'menos') cambiarCantidad(id, it.q - 1);
         if (lin.dataset.linea === 'quitar') cambiarCantidad(id, 0);
@@ -1010,18 +1030,20 @@
       }
       else if (t.matches('[data-linea="dv-check"]')) {
         const id = Number(t.closest('[data-id]').dataset.id), it = pedido.items[id];
-        if (!it || !vendedorDesbloqueado || pedido.registro) { t.checked = !!(it && it.dvActivo); return; }
+        if (!it || pedido.registro) { t.checked = !!(it && it.dvActivo); return; }
+        if (!vendedorDesbloqueado) { t.checked = !!it.dvActivo; pedirDesbloqueo(); return; }
         it.dvActivo = t.checked; if (!t.checked) it.dv = 0;
         atribuirVendedor(); guardarPedido(); renderCarrito();
         if (t.checked) { const i = document.querySelector(`.linea-pedido[data-id="${id}"] [data-linea="dv"]`); i && i.focus(); }
       }
       else if (t.matches('[data-linea="dv"]')) {
         const id = Number(t.closest('[data-id]').dataset.id), it = pedido.items[id], v = vendedorDesbloqueado;
-        if (!it || !v || pedido.registro) return;
+        if (!it || pedido.registro) return;
+        if (!v) { t.value = it.dvActivo && it.dv ? it.dv : ''; pedirDesbloqueo(); return; }
         let n = t.value.trim() === '' ? 0 : VJ.parsePorcentaje(t.value);
         if (isNaN(n) || n < 0) { aviso('Escribe un porcentaje válido.'); n = it.dv || 0; }
         if (n > v.maxDescuento) { aviso(`Tu tope es ${v.maxDescuento}%. Se ajustó.`); n = v.maxDescuento; }
-        it.dv = VJ.limitarDescuento(n);
+        it.dv = VJ.limitarDescuento(n); it.dvActivo = it.dv > 0 || it.dvActivo;
         atribuirVendedor(); guardarPedido(); renderCarrito();
       }
       else if (t.matches('[data-linea="valor"]')) cambiarCantidad(Number(t.closest('[data-id]').dataset.id), parseInt(t.value, 10) || 0);
@@ -1039,6 +1061,7 @@
       if (t.matches('[data-cliente]') && !pedido.registro) { pedido.cliente[t.dataset.cliente] = t.value; t.classList.remove('requerido'); guardarPedido(); }
     });
     document.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && e.target.id === 'responsableDesc') { e.preventDefault(); const k = $('#claveVendedor'); k && k.focus(); return; }
       if (e.key === 'Enter' && e.target.id === 'claveVendedor') { e.preventDefault(); desbloquearVendedor(); return; }
       if (e.key === 'Enter' && e.target.matches('[data-linea="dv"]')) { e.target.blur(); return; }
       if (e.key === 'Escape') cerrarHojas();
@@ -1098,6 +1121,13 @@
     }
     reconciliarPedido();
     setTimeout(() => reenviarPendientes(), 2500);
+    // Si el panel aún no publicó la tasa de hoy, se consulta la oficial en vivo
+    if (!tasa || VJ.diasDesde(tasa.fecha) > 0) VJ.consultarTasaEnVivo().then(x => {
+      if (!x || (tasa && x.fecha && tasa.fecha && x.fecha <= tasa.fecha)) return;
+      tasa = VJ.normalizarTasa({ tasa: x.tasa, fecha: x.fecha || VJ.hoyISO(), fuente: x.fuente }); tasaEnVivo = true;
+      mostrarTasa(); render();
+      if ($('#hojaCarrito').classList.contains('abierta')) renderCarrito();
+    });
     render();
     actualizarContador();
     if (abrirP && porId.has(abrirP)) abrirDetalle(abrirP);

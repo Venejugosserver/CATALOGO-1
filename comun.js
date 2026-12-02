@@ -27,6 +27,10 @@
       { nombre: 'PyDolarVe (BCV)', url: 'https://pydolarve.org/api/v1/dollar?page=bcv&monitor=usd' }
     ],
     tasaVieja: 4, // días tras los cuales la tasa se marca como desactualizada
+    // Clave única de los paneles (DIGIMARKET2026): también desbloquea el descuento
+    // en el carrito. Solo se guarda su huella SHA-256 (mayúsculas, sin espacios).
+    hashClavePanel: 'ec0545d6dd7c4fde214fcd95a61682baa4899c1c7a4d304dd74a1fbe9d4e0807',
+    topeClavePanel: 50, // % máximo por producto cuando se desbloquea con la clave del panel
     carpetaImgProductos: 'img/productos',
     carpetaImgPromos: 'img/promociones'
   };
@@ -349,6 +353,22 @@
       historial
     };
   }
+  // Consulta en vivo la tasa oficial (respaldo cuando el panel aún no publicó la del día)
+  async function consultarTasaEnVivo(ms = 6000) {
+    for (const f of TIENDA.fuentesTasa) {
+      const ctrl = new AbortController(); const reloj = setTimeout(() => ctrl.abort(), ms);
+      try {
+        const r = await fetch(f.url, { signal: ctrl.signal, headers: { Accept: 'application/json' }, cache: 'no-store' });
+        if (!r.ok) continue;
+        const x = extraerTasa(await r.json());
+        if (x) return { ...x, fuente: f.nombre };
+      } catch (e) { /* se prueba la siguiente fuente */ }
+      finally { clearTimeout(reloj); }
+    }
+    return null;
+  }
+  const hashTexto = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
+  const esClavePanel = async clave => (await hashTexto(String(clave || '').toUpperCase().replace(/\s+/g, ''))) === TIENDA.hashClavePanel;
   /* ---------- Conector con el panel administrativo (Apps Script) ---------- */
   const urlConector = () => String((global.VJ_CONECTOR && global.VJ_CONECTOR.url) || '').trim();
   async function conector(accion, datos, ms = 20000) {
@@ -433,7 +453,7 @@
     normalizarPromociones, estadoPromo, promosActivas, indicePromos, hoyISO,
     precioFinal, estadoStock, normalizarEspeciales, especialesComoPromos, normalizarVendedores,
     normalizarTasa, bolivares, dineroBs, diasDesde, extraerTasa,
-    conector, urlConector,
+    conector, urlConector, consultarTasaEnVivo, esClavePanel,
     hashClaveVendedor, nuevaSal, identificarVendedor, precioConVendedor, ITER_VENDEDOR, terminosBusqueda, textoIndexable, shaGitBlob, debounce, almacen
   };
 })(window);

@@ -870,3 +870,17 @@ dialog.consent::backdrop { background: rgba(4, 14, 60, .62); backdrop-filter: bl
     .tarjeta:hover .foto img { transform: scale(1.05); }
   }
 }
+
+/* Descuento del responsable: casilla y % siempre visibles */
+.fila-clave { flex-wrap: wrap; }
+.fila-clave #responsableDesc { flex: 1 1 160px; }
+.fila-clave #claveVendedor { flex: 1 1 120px; }
+.dv-pct { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--rojo-700); }
+.dv-pct.bloqueado { opacity: .55; }
+.dv-pct.bloqueado input { cursor: pointer; background: #f4f6fb; }
+.precio-fila .dv-check.bloqueado { cursor: pointer; }
+.responsable { color: var(--azul-900); }
+@media (prefers-reduced-motion: no-preference) {
+  .caja-vendedor.llamar { animation: llamar .7s var(--ease); }
+  @keyframes llamar { 20%, 60% { transform: translateX(-5px); box-shadow: 0 0 0 3px rgba(226, 0, 26, .25); } 40%, 80% { transform: translateX(5px); } }
+}

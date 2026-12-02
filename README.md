@@ -52,6 +52,19 @@ La primera vez que alguien abre el catálogo o el panel aparece la ventana **“
 
 Al publicar, el panel **lee la versión más reciente de GitHub** y aplica encima **solo los campos de su fase**. Si Visuales sube fotos mientras Inventario cambia precios, ninguno pisa al otro. Cada publicación es un único commit (`[Inventario] …` o `[Visuales] …`): o se publica todo o nada.
 
+## Descuento del responsable en el carrito
+
+En “Mi pedido” cada producto tiene, junto al precio, la casilla **“Desc.”** y el campo **%**. Están bloqueados hasta que alguien escribe el **responsable** del descuento y una clave, y pulsa “Desbloquear”:
+
+- **Clave de un vendedor** registrado en el panel (pestaña Vendedores): el responsable es ese vendedor y el tope es el suyo.
+- **Clave de los paneles, `DIGIMARKET2026`**: el responsable es el nombre escrito y el tope es 50 % por producto (`topeClavePanel` en `comun.js`).
+
+Al tocar la casilla bloqueada, el carrito lleva al campo de la clave. El responsable aparece en el carrito, en el pedido descargado o copiado, y en el historial del panel.
+
+## Bolívares
+
+Cada precio muestra su equivalente en bolívares con la tasa BCV que publica el panel (botón “Tasa BCV”). Si el panel aún no publicó la tasa de hoy, el catálogo consulta la tasa oficial en vivo (DolarApi o PyDolarVe) y la indica como “consulta automática”.
+
 ## Conector entre el catálogo y el panel administrativo
 
 El conector (`conector.gs`, un Google Apps Script con una hoja de Google) une las dos interfaces:
