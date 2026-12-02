@@ -38,6 +38,7 @@ Los documentos legales, los datos de la empresa y el sistema de aceptación se t
 ## 5. Riesgos que siguen abiertos
 
 - **Sin nombre, la constancia es más débil.** El registro prueba que alguien aceptó desde un navegador y un equipo concretos, no quién fue. Para un catálogo público suele ser suficiente; si se necesita identificar a la persona, habría que volver a pedir el nombre o un dato de contacto.
+- **Prepedidos en el registro central.** Al registrar un prepedido se envían a una hoja de Google de la empresa los datos de entrega del cliente (nombre, teléfono, dirección), el vendedor y los descuentos. La Política de privacidad 1.2 lo informa; el abogado debe confirmar el plazo de conservación de estos datos.
 - **Los descuentos de vendedor se calculan en el equipo del cliente.** La clave impide que un cliente los active desde la pantalla, pero alguien con conocimientos técnicos podría alterar el pedido guardado en su navegador. El pedido indica qué vendedor lo autorizó: confírmalo con él antes de facturar.
 - **Los nombres de los vendedores son públicos** en `vendedores.json`. La Política de privacidad lo informa; si un vendedor lo prefiere, usa un alias.
 - **Las claves del panel no son una barrera real**, porque el código del sitio es público. La protección efectiva es el token de GitHub de cada persona.

@@ -3,8 +3,8 @@
    Si cambias el texto de un documento, sube su número de versión: el sitio
    volverá a pedir la aceptación a todas las personas. */
 window.VJ_LEGAL = {
-  version: { terminos: '1.2', privacidad: '1.1', cookies: '1.2' },
-  vigencia: '1 de diciembre de 2026',
+  version: { terminos: '1.3', privacidad: '1.2', cookies: '1.3' },
+  vigencia: '2 de diciembre de 2026',
   sitio: 'Digimarket',
   empresa: {
     razon: 'DISTRIBUIDORA VENEJUGOS 2015, C.A.',

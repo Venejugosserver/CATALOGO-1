@@ -311,3 +311,44 @@ body.admin { font-weight: 500; }
 @media (max-width: 640px) { #btnTasa { order: -1; } }
 .foto-card.repetida { border-color: var(--rojo); }
 .formato-ok { background: #eaf7ef; border: 1px solid #9fd3b4; color: var(--verde); border-radius: 10px; padding: 8px 12px; font-size: 14px; margin: 0 0 8px; }
+
+/* Acceso: elegir fase tras la clave */
+.paso-fase p { margin: 0 0 12px; }
+.fase { display: grid; gap: 3px; width: 100%; text-align: left; padding: 14px 16px; margin-bottom: 10px; border-radius: 14px; cursor: pointer;
+  border: 2px solid transparent; background: var(--superficie-clara) padding-box, var(--plata-borde) border-box; color: var(--tinta);
+  transition: transform .18s var(--ease), box-shadow .2s, background .2s; }
+.fase strong { font-family: var(--fuente-display); font-size: 20px; color: var(--azul-900); }
+.fase span { font-size: 13px; color: var(--gris); }
+.fase:focus-visible, .fase:hover { background: var(--superficie-clara) padding-box, var(--rojo-metal) border-box; box-shadow: 0 8px 20px rgba(4, 20, 90, .2); }
+
+/* Historial y estadísticas */
+.filtros-hist { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0 12px; margin-top: 6px; }
+.filtros-hist input, .filtros-hist select { height: 42px; }
+.kpis-hist .kpi { cursor: default; }
+.graficos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; }
+.grafico { margin: 0 0 16px; }
+.grafico figcaption { font-family: var(--fuente-display); font-weight: 800; color: var(--azul-900); font-size: 17px; margin-bottom: 10px; }
+.barras { display: grid; gap: 8px; }
+.barra { display: grid; grid-template-columns: minmax(80px, 34%) 1fr auto; gap: 10px; align-items: center; font-size: 13px; }
+.barra-k { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tinta); font-weight: 600; }
+.barra-v { height: 14px; background: var(--azul-050); border-radius: 7px; overflow: hidden; }
+.barra-v i { display: block; height: 100%; width: var(--w); border-radius: 7px; background: linear-gradient(90deg, #1f4fd1, #e2001a); }
+.barra b { font-variant-numeric: tabular-nums; color: var(--azul-900); }
+.linea-svg { width: 100%; height: auto; display: block; }
+.linea-svg text { font-size: 11px; fill: var(--gris); }
+
+/* Movimiento del panel */
+@media (prefers-reduced-motion: no-preference) {
+  .tab.entra-tab { animation: entraTab .32s var(--ease); }
+  @keyframes entraTab { from { opacity: 0; transform: translateY(10px); } }
+  .kpis-hist .kpi { animation: entraTab .4s var(--ease) both; animation-delay: calc(var(--i, 0) * 45ms); }
+  .barra { animation: entraTab .35s var(--ease) both; animation-delay: calc(var(--i, 0) * 40ms); }
+  .barra-v i { animation: crece .8s var(--ease) both; animation-delay: calc(var(--i, 0) * 40ms + .1s); transform-origin: left; }
+  @keyframes crece { from { transform: scaleX(0); } }
+  .linea-svg .trazo { stroke-dasharray: 1; stroke-dashoffset: 1; animation: traza 1s var(--ease) forwards; }
+  @keyframes traza { to { stroke-dashoffset: 0; } }
+  .paso-fase { animation: entraTab .3s var(--ease); }
+  .hoja { transition: transform .42s cubic-bezier(.32, .72, 0, 1), visibility 0s linear .42s; }
+  .hoja.abierta { transition: transform .42s cubic-bezier(.32, .72, 0, 1), visibility 0s; }
+  .fila[data-id] { transition: background .2s, box-shadow .25s; }
+}

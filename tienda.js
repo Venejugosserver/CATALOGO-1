@@ -174,11 +174,11 @@
     const { entero, decimales } = dineroPartes(valor);
     return `<div class="precio" aria-label="${dinero(valor)}"><span class="simbolo">$</span><span class="entero">${entero}</span><span class="decimales">${decimales}</span></div>`;
   }
-  function tarjetaHTML(p) {
+  function tarjetaHTML(p, i = 0) {
     const pr = precios.get(p.id);
     const st = VJ.estadoStock(p.stock);
     const enCarrito = pedido.items[p.id] ? pedido.items[p.id].q : 0;
-    return `<article class="tarjeta${pr.descuento ? ' con-descuento' : ''}${p.stock <= 0 ? ' agotado' : ''}" data-id="${p.id}">
+    return `<article style="--i:${Math.min(i, 23)}" class="tarjeta${pr.descuento ? ' con-descuento' : ''}${p.stock <= 0 ? ' agotado' : ''}" data-id="${p.id}">
       <button class="foto" data-accion="ver" aria-label="Ver detalle de ${esc(p.producto)}">
         ${pr.descuento ? `<span class="insignia-desc">-${pr.descuento}%</span>` : ''}
         ${p.destacado ? '<span class="insignia-dest">Destacado</span>' : ''}
@@ -357,7 +357,7 @@
     $('#tituloOfertas').textContent = titulo;
     $('#verOfertas').dataset.modo = titulo === 'Destacados' ? 'destacados' : 'ofertas';
     $('#verOfertas').hidden = titulo === 'Destacados';
-    $('#filaOfertas').innerHTML = lista.map(tarjetaHTML).join('');
+    $('#filaOfertas').innerHTML = lista.map((p, i) => tarjetaHTML(p, i)).join('');
   }
 
   /* ---------- Filtros ---------- */
@@ -445,7 +445,7 @@
       : 'Sin resultados';
     const grid = $('#grid');
     grid.setAttribute('aria-busy', 'false');
-    grid.innerHTML = total ? pagina.map(tarjetaHTML).join('')
+    grid.innerHTML = total ? pagina.map((p, i) => tarjetaHTML(p, i)).join('')
       : `<div class="vacio" style="grid-column:1/-1"><h3>No encontramos productos con esos filtros</h3><p>Prueba con otra palabra, revisa la ortografía o quita algún filtro.</p><button class="btn btn-azul" data-limpiar>Ver todos los productos</button></div>`;
     renderPaginacion(paginas);
   }
@@ -527,14 +527,14 @@
   /* ---------- Pedido (carrito) ---------- */
   function guardarPedido() {
     try {
-      const vacio = !Object.keys(pedido.items).length && !Object.values(pedido.cliente).some(v => String(v || '').trim());
+      const vacio = !pedido.registro && !Object.keys(pedido.items).length && !Object.values(pedido.cliente).some(v => String(v || '').trim());
       if (vacio) local.removeItem(CLAVE_PEDIDO); else local.setItem(CLAVE_PEDIDO, JSON.stringify(pedido));
     } catch (e) {}
   }
   function cargarPedido() {
     try {
       const d = JSON.parse(local.getItem(CLAVE_PEDIDO) || 'null');
-      if (d && d.items) pedido = { items: d.items, cliente: Object.assign(pedido.cliente, d.cliente || {}), vendedor: d.vendedor || null };
+      if (d && d.items) pedido = { items: d.items, cliente: Object.assign(pedido.cliente, d.cliente || {}), vendedor: d.vendedor || null, registro: d.registro || null };
     } catch (e) {}
     // Pedido de la versión anterior (sessionStorage) — se migra si existe
     try {
@@ -549,6 +549,7 @@
   // corresponde al mismo producto (firma distinta) se elimina en vez de cruzarlo.
   function reconciliarPedido() {
     avisosPedido = [];
+    if (pedido.registro) return; // un prepedido registrado queda congelado tal como se registró
     for (const [idTxt, it] of Object.entries(pedido.items)) {
       const p = porId.get(Number(idTxt));
       if (!p || (it.firma && it.firma !== VJ.firmaProducto(p))) {
@@ -598,6 +599,7 @@
   }
   function agregar(id, q) {
     const p = porId.get(id); if (!p || p.stock <= 0) return false;
+    if (pedido.registro) { aviso('Hay un prepedido registrado y bloqueado. Ábrelo en “Mi pedido” y pulsa “Nuevo pedido” para empezar otro.', 4200); return false; }
     const it = pedido.items[id] || { q: 0 };
     const nuevo = Math.min(p.stock, it.q + q);
     if (it.q + q > p.stock) aviso(`Solo hay ${p.stock} unidades de este producto.`);
@@ -606,20 +608,33 @@
     return true;
   }
   function cambiarCantidad(id, q) {
-    const p = porId.get(id); if (!p || !pedido.items[id]) return;
+    const p = porId.get(id); if (!p || !pedido.items[id] || pedido.registro) return;
     if (q <= 0) delete pedido.items[id];
     else pedido.items[id].q = Math.min(q, p.stock);
     guardarPedido(); actualizarContador(); renderCarrito();
   }
+  /* ---------- Prepedido: datos congelados para mostrar, enviar y registrar ---------- */
+  function snapshotPedido() {
+    if (pedido.registro) return pedido.registro;
+    const lineas = lineasPedido().map(({ p, q, it }) => {
+      const { pr, dv, unitC } = precioLinea(p, it);
+      return { id: p.id, codigo: p.codigo, producto: p.producto, marca: p.marca, unidad: p.unidad, q, precioBase: pr.base, descCatalogo: pr.descuento, precioCatalogo: pr.finalC / 100, dv, precioFinal: unitC / 100, totalLinea: unitC * q / 100 };
+    });
+    return { lineas, totales: totales(), tasa: tasa ? { tasa: tasa.tasa, fecha: tasa.fecha } : null, cliente: { ...pedido.cliente }, vendedor: pedido.vendedor || null };
+  }
+  const bsDe = (usd, s) => s.tasa ? VJ.dineroBs(VJ.bolivares(usd, s.tasa.tasa)) : '';
+  const fechaLarga = iso => { try { return new Date(iso).toLocaleString('es-VE', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
+
   function cajaVendedor() {
-    if (!vendedores.length) return '';
     const v = vendedorDesbloqueado;
+    if (!vendedores.length) return `<div class="caja-vendedor sin">
+        <div class="cv-texto"><strong><svg class="candado" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path class="arco" d="M8 11V8a4 4 0 0 1 8 0v3"/></svg> Descuento de vendedor</strong><span>Bloqueado. Todavía no hay vendedores registrados: se registran en el panel administrativo, pestaña “Vendedores”.</span></div></div>`;
     if (v) return `<div class="caja-vendedor abierta">
-        <div class="cv-texto"><strong><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg> Descuentos de vendedor activos</strong><span>Autoriza: ${esc(v.nombre)} · hasta ${v.maxDescuento}% por producto. Marca la casilla en cada producto.</span></div>
-        <button class="btn btn-mini" data-vendedor="bloquear">Bloquear</button></div>`;
+        <div class="cv-texto"><strong><svg class="candado abierto" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path class="arco" d="M8 11V8a4 4 0 0 1 7.5-2"/></svg> Descuentos de vendedor activos</strong><span>Autoriza: ${esc(v.nombre)} · hasta ${v.maxDescuento}% por producto. Marca la casilla junto al precio de cada producto.</span></div>
+        <div class="cv-acciones"><button class="btn btn-primario btn-mini" data-vendedor="registrar">Registrar prepedido</button><button class="btn btn-mini" data-vendedor="bloquear">Bloquear</button></div></div>`;
     const espera = Math.ceil((bloqueoHasta - Date.now()) / 1000);
     return `<div class="caja-vendedor">
-        <div class="cv-texto"><strong><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg> Descuento de vendedor</strong><span>${pedido.vendedor ? `Descuentos autorizados por ${esc(pedido.vendedor.nombre)}. Para cambiarlos, ingresa una clave de vendedor.` : 'Solo para vendedores autorizados.'}</span></div>
+        <div class="cv-texto"><strong><svg class="candado" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path class="arco" d="M8 11V8a4 4 0 0 1 8 0v3"/></svg> Descuento de vendedor</strong><span>${pedido.vendedor ? `Descuentos autorizados por ${esc(pedido.vendedor.nombre)}. Para cambiarlos o registrar el prepedido, ingresa una clave de vendedor.` : 'Solo para vendedores autorizados: desbloquea para aplicar descuentos y registrar el prepedido.'}</span></div>
         <div class="fila-clave">
           <label class="sr-only" for="claveVendedor">Clave de vendedor</label>
           <input type="password" id="claveVendedor" placeholder="Clave de vendedor" autocomplete="off" ${espera > 0 ? 'disabled' : ''}>
@@ -627,7 +642,50 @@
         </div>
         <div class="error-clave" id="errorClave" aria-live="polite">${espera > 0 ? `Demasiados intentos. Espera ${espera} segundos.` : ''}</div></div>`;
   }
+  function resumenHTML(s) {
+    const t = s.totales;
+    return `<div class="resumen">
+        <div><span>Artículos</span><strong>${t.unidades.toLocaleString('es-VE')}</strong></div>
+        ${t.ahorro > 0 || t.vendedor > 0 ? `<div><span>Subtotal</span><span>${dinero(t.base)}</span></div>` : ''}
+        ${t.ahorro > 0 ? `<div class="ahorro-total"><span>Ahorro por promociones</span><span>-${dinero(t.ahorro)}</span></div>` : ''}
+        ${t.vendedor > 0 ? `<div class="ahorro-total"><span>Descuento de vendedor${s.vendedor ? ` (${esc(s.vendedor.nombre)})` : ''}</span><span>-${dinero(t.vendedor)}</span></div>` : ''}
+        <div class="gran-total"><span>Total</span><span data-tween="usd" data-valor="${t.final}">${dinero(t.final)}</span></div>
+        ${s.tasa ? `<div class="total-bs"><span>Total en bolívares<small>Tasa BCV ${VJ.dineroBs(s.tasa.tasa)}${s.tasa.fecha ? ' del ' + esc(s.tasa.fecha.split('-').reverse().join('/')) : ''}. Referencial: se cobra con la tasa del día del pago.</small></span><strong data-tween="bs" data-valor="${VJ.bolivares(t.final, s.tasa.tasa)}">${bsDe(t.final, s)}</strong></div>` : ''}
+      </div>`;
+  }
+  function botonesHTML(registrado) {
+    return `<div class="botones-pedido">
+        ${TIENDA.whatsapp ? '<button class="btn btn-primario btn-ancho" data-pedido="whatsapp">Enviar por WhatsApp</button>' : ''}
+        <button class="btn ${TIENDA.whatsapp ? 'btn-azul' : 'btn-primario'}" data-pedido="imagen">Descargar pedido</button>
+        <button class="btn" data-pedido="copiar">Copiar texto</button>
+        ${registrado ? '<button class="btn btn-azul btn-ancho" data-pedido="nuevo">Nuevo pedido</button>' : '<button class="btn btn-ancho" data-pedido="vaciar" style="height:38px;font-size:13px;color:var(--gris)">Vaciar pedido</button>'}
+      </div>`;
+  }
+  function renderCarritoRegistrado() {
+    const r = pedido.registro, c = r.cliente || {};
+    $('#contenidoCarrito').innerHTML = `
+      <div class="registro-ok ${r.estado === 'enviado' ? '' : 'pendiente'}">
+        <div class="ro-sello"><svg class="candado" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path class="arco" d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
+        <div><strong>${r.numero ? 'Prepedido ' + esc(r.numero) : 'Prepedido registrado'}</strong>
+          <span>Registrado por ${esc((r.vendedor && r.vendedor.nombre) || '—')} · ${esc(fechaLarga(r.registrado_en))}</span>
+          <span>${r.estado === 'enviado' ? 'Guardado en el registro central. Bloqueado: ya no se puede modificar.' : 'Bloqueado. Aún no llegó al registro central: se reintentará solo.'}</span>
+          ${r.estado === 'enviado' ? '' : '<button class="btn btn-mini" data-pedido="reenviar" style="margin-top:6px">Reintentar envío</button>'}
+        </div>
+      </div>` + r.lineas.map(l => {
+        const p = porId.get(l.id) || { id: l.id, producto: l.producto, marca: l.marca, categoria: 'otros', imagen: '' };
+        return `<div class="linea-pedido congelada" data-id="${l.id}">
+          <div class="mini">${imagenHTML(p, p.imagen)}</div>
+          <div><div class="n">${esc(l.producto)}</div>
+            <div class="s">${esc(l.marca)}${l.codigo ? ' · Cód. ' + esc(l.codigo) : ''} · ${l.q} × ${dinero(l.precioFinal)}${l.descCatalogo ? ` <span class="ahorro">(-${l.descCatalogo}%)</span>` : ''}${l.dv ? ` <span class="dv-sello">vendedor -${l.dv}%</span>` : ''}</div></div>
+          <div class="total-linea">${dinero(l.totalLinea)}${r.tasa ? `<span class="bs-linea">${bsDe(l.totalLinea, r)}</span>` : ''}</div>
+        </div>`;
+      }).join('') + `
+      <dl class="ficha-cliente"><dt>Cliente</dt><dd>${esc(c.nombre || '—')}</dd>${c.telefono ? `<dt>Teléfono</dt><dd>${esc(c.telefono)}</dd>` : ''}${c.direccion ? `<dt>Dirección</dt><dd>${esc(c.direccion)}</dd>` : ''}${c.nota ? `<dt>Nota</dt><dd>${esc(c.nota)}</dd>` : ''}</dl>`;
+    $('#pieCarrito').innerHTML = resumenHTML(r) + botonesHTML(true);
+    animarTotales();
+  }
   function renderCarrito() {
+    if (pedido.registro) { renderCarritoRegistrado(); return; }
     const cuerpo = $('#contenidoCarrito'), pie = $('#pieCarrito');
     const lineas = lineasPedido();
     const avisos = avisosPedido.length ? `<div class="aviso">${avisosPedido.map(esc).join('<br>')}</div>` : '';
@@ -635,51 +693,111 @@
       cuerpo.innerHTML = avisos + `<div class="vacio" style="box-shadow:none"><h3>Tu pedido está vacío</h3><p>Agrega productos desde el catálogo con el botón “Agregar”.</p><button class="btn btn-azul" data-cerrar>Seguir comprando</button></div>`;
       pie.innerHTML = ''; return;
     }
-    const t = totales();
     const bloqueado = !vendedorDesbloqueado;
-    cuerpo.innerHTML = avisos + cajaVendedor() + lineas.map(({ p, q, it }) => {
+    cuerpo.innerHTML = avisos + cajaVendedor() + lineas.map(({ p, q, it }, i) => {
       const { pr, dv, unitC } = precioLinea(p, it);
       const conDesc = pr.descuento || dv;
-      const dvHtml = vendedores.length ? `<div class="dv">
-          <label class="dv-check${bloqueado ? ' bloqueado' : ''}" title="${bloqueado ? 'Requiere la clave de un vendedor' : ''}"><input type="checkbox" data-linea="dv-check" ${it.dvActivo ? 'checked' : ''} ${bloqueado ? 'disabled' : ''}><span>Descuento de vendedor</span></label>
-          ${it.dvActivo ? `<span class="dv-pct"><input type="text" inputmode="decimal" data-linea="dv" value="${it.dv || ''}" placeholder="0" ${bloqueado ? 'disabled' : ''} aria-label="Porcentaje de descuento de vendedor para ${esc(p.producto)}">%</span>` : ''}
-        </div>` : '';
-      return `<div class="linea-pedido tarjeta-linea" data-id="${p.id}">
+      return `<div class="linea-pedido tarjeta-linea" style="--i:${Math.min(i, 12)}" data-id="${p.id}">
         <div class="mini">${imagenHTML(p, p.imagen)}</div>
         <div>
           <div class="n">${esc(p.producto)}</div>
-          <div class="s">${esc(p.marca)}${p.unidad ? ' · ' + esc(VJ.nombreUnidad(p.unidad)) : ''}${p.codigo ? ' · Cód. ' + esc(p.codigo) : ''} · ${dinero(unitC / 100)} c/u${pr.descuento ? ` <span class="ahorro">(-${pr.descuento}%)</span>` : ''}${dv ? ` <span class="ahorro">(vendedor -${dv}%)</span>` : ''}</div>
+          <div class="s">${esc(p.marca)}${p.unidad ? ' · ' + esc(VJ.nombreUnidad(p.unidad)) : ''}${p.codigo ? ' · Cód. ' + esc(p.codigo) : ''}</div>
+          <div class="precio-fila">
+            <span class="pu">${dinero(unitC / 100)} c/u${pr.descuento ? ` <span class="ahorro">(-${pr.descuento}%)</span>` : ''}</span>
+            <label class="dv-check${bloqueado ? ' bloqueado' : ''}" title="${bloqueado ? 'Bloqueado: requiere la clave de un vendedor' : 'Descuento de vendedor'}"><input type="checkbox" data-linea="dv-check" ${it.dvActivo ? 'checked' : ''} ${bloqueado ? 'disabled' : ''} aria-label="Descuento de vendedor para ${esc(p.producto)}"><span>${bloqueado ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>' : ''}Desc.</span></label>
+            ${it.dvActivo ? `<span class="dv-pct"><input type="text" inputmode="decimal" data-linea="dv" value="${it.dv || ''}" placeholder="0" ${bloqueado ? 'disabled' : ''} aria-label="Porcentaje de descuento de vendedor para ${esc(p.producto)}">%</span>` : ''}
+          </div>
           <div class="cantidad">
             <button type="button" data-linea="menos" aria-label="Restar uno">−</button>
             <input type="number" inputmode="numeric" min="0" max="${p.stock}" value="${q}" data-linea="valor" aria-label="Cantidad de ${esc(p.producto)}">
             <button type="button" data-linea="mas" aria-label="Sumar uno">+</button>
           </div>
-          ${dvHtml}
         </div>
         <div class="total-linea">${dinero(unitC * q / 100)}${tasa ? `<span class="bs-linea">${enBs(unitC * q / 100)}</span>` : ''}${conDesc ? `<s>${dinero(VJ.centavos(pr.base) * q / 100)}</s>` : ''}<button class="btn-quitar" data-linea="quitar">Quitar</button></div>
       </div>`;
     }).join('') + `
       <div style="margin-top:16px">
-        <label class="campo"><span>Nombre</span><input data-cliente="nombre" value="${esc(pedido.cliente.nombre)}" autocomplete="name" placeholder="¿A nombre de quién?"></label>
+        <label class="campo"><span>Nombre${vendedorDesbloqueado ? ' (obligatorio para registrar)' : ''}</span><input data-cliente="nombre" value="${esc(pedido.cliente.nombre)}" autocomplete="name" placeholder="¿A nombre de quién?"></label>
         <label class="campo"><span>Teléfono</span><input data-cliente="telefono" type="tel" value="${esc(pedido.cliente.telefono)}" autocomplete="tel" placeholder="0414-0000000"></label>
         <label class="campo"><span>Dirección de entrega</span><input data-cliente="direccion" value="${esc(pedido.cliente.direccion)}" autocomplete="street-address" placeholder="Calle, casa, punto de referencia"></label>
         <label class="campo"><span>Nota (opcional)</span><textarea data-cliente="nota" placeholder="Indicaciones para tu pedido">${esc(pedido.cliente.nota)}</textarea></label>
       </div>`;
-    pie.innerHTML = `
-      <div class="resumen">
-        <div><span>Artículos</span><strong>${t.unidades.toLocaleString('es-VE')}</strong></div>
-        ${t.ahorro > 0 || t.vendedor > 0 ? `<div><span>Subtotal</span><span>${dinero(t.base)}</span></div>` : ''}
-        ${t.ahorro > 0 ? `<div class="ahorro-total"><span>Ahorro por promociones</span><span>-${dinero(t.ahorro)}</span></div>` : ''}
-        ${t.vendedor > 0 ? `<div class="ahorro-total"><span>Descuento de vendedor${pedido.vendedor ? ` (${esc(pedido.vendedor.nombre)})` : ''}</span><span>-${dinero(t.vendedor)}</span></div>` : ''}
-        <div class="gran-total"><span>Total</span><span>${dinero(t.final)}</span></div>
-        ${tasa ? `<div class="total-bs"><span>Total en bolívares<small>Tasa BCV ${VJ.dineroBs(tasa.tasa)}${tasa.fecha ? ' del ' + esc(fechaTasa()) : ''}. Referencial: se cobra con la tasa del día del pago.</small></span><strong>${enBs(t.final)}</strong></div>` : ''}
-      </div>
-      <div class="botones-pedido">
-        ${TIENDA.whatsapp ? '<button class="btn btn-primario btn-ancho" data-pedido="whatsapp">Enviar por WhatsApp</button>' : ''}
-        <button class="btn ${TIENDA.whatsapp ? 'btn-azul' : 'btn-primario'}" data-pedido="imagen">Descargar pedido</button>
-        <button class="btn" data-pedido="copiar">Copiar texto</button>
-        <button class="btn btn-ancho" data-pedido="vaciar" style="height:38px;font-size:13px;color:var(--gris)">Vaciar pedido</button>
-      </div>`;
+    pie.innerHTML = resumenHTML(snapshotPedido()) + botonesHTML(false);
+    animarTotales();
+  }
+  // Los totales cuentan hasta el nuevo valor (transición numérica)
+  const ultimosTotales = {};
+  function animarTotales() {
+    document.querySelectorAll('#pieCarrito [data-tween]').forEach(el => {
+      const tipo = el.dataset.tween, fin = Number(el.dataset.valor) || 0, ini = ultimosTotales[tipo];
+      ultimosTotales[tipo] = fin;
+      const fmt = n => tipo === 'bs' ? VJ.dineroBs(n) : dinero(n);
+      if (ini == null || ini === fin || reducirMov.matches) { el.textContent = fmt(fin); return; }
+      el.classList.remove('pulso'); void el.offsetWidth; el.classList.add('pulso');
+      const t0 = performance.now(), dur = 420;
+      const paso = ahora => {
+        const k = Math.min(1, (ahora - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+        el.textContent = fmt(Math.round((ini + (fin - ini) * e) * 100) / 100);
+        if (k < 1 && el.isConnected) requestAnimationFrame(paso);
+      };
+      requestAnimationFrame(paso);
+    });
+  }
+
+  /* ---------- Registro del prepedido en el conector ---------- */
+  const CLAVE_PENDIENTES = 'vj_prepedidos_pendientes';
+  const leerPendientes = () => { try { return JSON.parse(local.getItem(CLAVE_PENDIENTES) || '[]'); } catch (e) { return []; } };
+  const guardarPendientes = l => { try { l.length ? local.setItem(CLAVE_PENDIENTES, JSON.stringify(l.slice(-100))) : local.removeItem(CLAVE_PENDIENTES); } catch (e) {} };
+  const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
+  function dispositivo() { try { return JSON.parse(local.getItem('vj_dispositivo') || '""') || ''; } catch (e) { return ''; } }
+  function dialogo(html, aceptar) {
+    return new Promise(ok => {
+      const d = document.createElement('dialog'); d.className = 'consent';
+      d.innerHTML = `<form method="dialog">${html}<div class="acciones-dlg"><button class="btn" value="no">Cancelar</button><button class="btn btn-primario" value="si">${esc(aceptar)}</button></div></form>`;
+      document.body.appendChild(d);
+      d.addEventListener('close', () => { ok(d.returnValue === 'si'); d.remove(); });
+      d.showModal();
+    });
+  }
+  async function registrarPrepedido() {
+    const v = vendedorDesbloqueado; if (!v || pedido.registro) return;
+    const s = snapshotPedido();
+    if (!s.lineas.length) return;
+    if (!String(pedido.cliente.nombre || '').trim()) {
+      aviso('Escribe el nombre del cliente para registrar el prepedido.');
+      const i = document.querySelector('[data-cliente="nombre"]'); if (i) { i.focus(); i.classList.add('requerido'); } return;
+    }
+    const conDv = s.lineas.filter(l => l.dv > 0);
+    const ok = await dialogo(`<h2>¿Registrar el prepedido?</h2>
+      <p>Cliente: <strong>${esc(pedido.cliente.nombre)}</strong> · ${s.lineas.length} producto(s) · Total <strong>${dinero(s.totales.final)}</strong>${s.tasa ? ` (${bsDe(s.totales.final, s)})` : ''}.</p>
+      <p>${conDv.length ? `Incluye descuento de vendedor en ${conDv.length} producto(s) por <strong>${dinero(s.totales.vendedor)}</strong>, autorizado por <strong>${esc(v.nombre)}</strong>.` : 'No incluye descuentos de vendedor.'}</p>
+      <p class="nota"><strong>Al registrarlo queda bloqueado:</strong> no se podrán cambiar productos, cantidades, precios ni descuentos.</p>`, 'Registrar y bloquear');
+    if (!ok) return;
+    const registro = { ...s, id: uuid(), registrado_en: new Date().toISOString(), dispositivo: dispositivo(), vendedor: { id: v.id, nombre: v.nombre }, numero: '', estado: 'pendiente' };
+    const btn = document.querySelector('[data-vendedor="registrar"]'); if (btn) { btn.disabled = true; btn.textContent = 'Registrando…'; }
+    try {
+      const r = await VJ.conector('registrar', { pedido: registro });
+      registro.numero = r.numero; registro.estado = 'enviado';
+    } catch (e) {
+      guardarPendientes([...leerPendientes(), registro]);
+      aviso(e.sinConector ? 'Prepedido bloqueado. El registro central no está configurado: quedó guardado en este equipo.' : 'Prepedido bloqueado. No se pudo enviar al registro central; se reintentará solo.', 6000);
+    }
+    pedido.registro = registro; vendedorDesbloqueado = null;
+    guardarPedido(); renderCarrito();
+    if (registro.estado === 'enviado') aviso(`Prepedido ${registro.numero} registrado y bloqueado.`, 4500);
+  }
+  async function reenviarPendientes(manual) {
+    const lista = leerPendientes(); if (!lista.length || !VJ.urlConector()) { if (manual) aviso('El registro central no está configurado.'); return; }
+    const quedan = [];
+    for (const r of lista) {
+      try {
+        const res = await VJ.conector('registrar', { pedido: { ...r, numero: '', estado: 'pendiente' } });
+        if (pedido.registro && pedido.registro.id === r.id) { pedido.registro.numero = res.numero; pedido.registro.estado = 'enviado'; guardarPedido(); }
+      } catch (e) { quedan.push(r); }
+    }
+    guardarPendientes(quedan);
+    if ($('#hojaCarrito').classList.contains('abierta')) renderCarrito();
+    if (manual) aviso(quedan.length ? 'Todavía no se pudo enviar. Revisa la conexión.' : 'Prepedido enviado al registro central.');
   }
   async function desbloquearVendedor() {
     const inp = $('#claveVendedor'); if (!inp || Date.now() < bloqueoHasta) return;
@@ -707,38 +825,37 @@
     if (!Object.values(pedido.items).some(it => it.dvActivo)) pedido.vendedor = null;
   }
   function textoPedido() {
-    const t = totales(), c = pedido.cliente;
-    const l = [`*Pedido ${TIENDA.nombre}*`, new Date().toLocaleString('es-VE'), ''];
+    const sn = snapshotPedido(), t = sn.totales, c = sn.cliente || {};
+    const l = [`*${sn.numero ? 'Prepedido ' + sn.numero : 'Pedido'} ${TIENDA.nombre}*`, sn.registrado_en ? fechaLarga(sn.registrado_en) : new Date().toLocaleString('es-VE'), ''];
     if (c.nombre) l.push('Cliente: ' + c.nombre);
     if (c.telefono) l.push('Teléfono: ' + c.telefono);
     if (c.direccion) l.push('Dirección: ' + c.direccion);
     if (c.nombre || c.telefono || c.direccion) l.push('');
-    for (const { p, q, it } of lineasPedido()) {
-      const { dv, unitC } = precioLinea(p, it);
-      l.push(`• ${q} × ${p.producto}${p.unidad ? ' (' + VJ.nombreUnidad(p.unidad) + ')' : ''}${p.codigo ? ' [' + p.codigo + ']' : ''} — ${dinero(unitC / 100)}${dv ? ` (vendedor -${dv}%)` : ''} = ${dinero(unitC * q / 100)}`);
-    }
+    for (const x of sn.lineas) l.push(`• ${x.q} × ${x.producto}${x.unidad ? ' (' + VJ.nombreUnidad(x.unidad) + ')' : ''}${x.codigo ? ' [' + x.codigo + ']' : ''} — ${dinero(x.precioFinal)}${x.dv ? ` (vendedor -${x.dv}%)` : ''} = ${dinero(x.totalLinea)}`);
     l.push('');
     if (t.ahorro > 0) l.push('Ahorro por promociones: ' + dinero(t.ahorro));
-    if (t.vendedor > 0) l.push(`Descuento de vendedor: ${dinero(t.vendedor)}${pedido.vendedor ? ' · autorizado por ' + pedido.vendedor.nombre : ''}`);
+    if (t.vendedor > 0) l.push(`Descuento de vendedor: ${dinero(t.vendedor)}${sn.vendedor ? ' · autorizado por ' + sn.vendedor.nombre : ''}`);
     l.push('*Total: ' + dinero(t.final) + '*');
-    if (tasa) l.push(`Total en bolívares: ${enBs(t.final)} (tasa BCV ${VJ.dineroBs(tasa.tasa)}${tasa.fecha ? ' del ' + fechaTasa() : ''}; referencial)`);
+    if (sn.tasa) l.push(`Total en bolívares: ${bsDe(t.final, sn)} (tasa BCV ${VJ.dineroBs(sn.tasa.tasa)}${sn.tasa.fecha ? ' del ' + sn.tasa.fecha.split('-').reverse().join('/') : ''}; referencial)`);
+    if (sn.numero) l.push(`Registrado por ${sn.vendedor ? sn.vendedor.nombre : '—'}`);
     if (c.nota) l.push('', 'Nota: ' + c.nota);
     return l.join('\n');
   }
   async function descargarPedido(btn) {
     if (typeof html2canvas !== 'function') { aviso('La descarga aún está cargando, intenta de nuevo en un momento.'); return; }
-    const t = totales(), c = pedido.cliente;
+    const sn = snapshotPedido(), t = sn.totales, c = sn.cliente || {};
     const cap = $('#pedidoCaptura');
-    cap.innerHTML = `<div class="cab"><img src="logo.png" alt=""><div><h2>${esc(TIENDA.nombre)}</h2><div style="color:var(--gris);font-size:13px">Pedido · ${esc(new Date().toLocaleString('es-VE', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</div></div></div>
+    cap.innerHTML = `<div class="cab"><img src="logo.png" alt=""><div><h2>${esc(TIENDA.nombre)}</h2><div style="color:var(--gris);font-size:13px">${sn.numero ? 'Prepedido ' + esc(sn.numero) : 'Pedido'} · ${esc(sn.registrado_en ? fechaLarga(sn.registrado_en) : fechaLarga(new Date().toISOString()))}</div></div></div>
       ${c.nombre || c.telefono || c.direccion ? `<div style="font-size:14px;margin-bottom:12px">${c.nombre ? `<div><strong>Cliente:</strong> ${esc(c.nombre)}</div>` : ''}${c.telefono ? `<div><strong>Teléfono:</strong> ${esc(c.telefono)}</div>` : ''}${c.direccion ? `<div><strong>Dirección:</strong> ${esc(c.direccion)}</div>` : ''}</div>` : ''}
       <table><thead><tr><th>Producto</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Total</th></tr></thead><tbody>
-      ${lineasPedido().map(({ p, q, it }) => { const { pr, dv, unitC } = precioLinea(p, it); return `<tr><td>${esc(p.producto)}<div style="color:var(--gris);font-size:11.5px">${esc(p.marca)}${p.unidad ? ' · ' + esc(VJ.nombreUnidad(p.unidad)) : ''}${p.codigo ? ' · Cód. ' + esc(p.codigo) : ''}${pr.descuento ? ' · -' + pr.descuento + '%' : ''}${dv ? ' · vendedor -' + dv + '%' : ''}</div></td><td class="num">${q}</td><td class="num">${dinero(unitC / 100)}</td><td class="num">${dinero(unitC * q / 100)}</td></tr>`; }).join('')}
+      ${sn.lineas.map(x => `<tr><td>${esc(x.producto)}<div style="color:var(--gris);font-size:11.5px">${esc(x.marca)}${x.unidad ? ' · ' + esc(VJ.nombreUnidad(x.unidad)) : ''}${x.codigo ? ' · Cód. ' + esc(x.codigo) : ''}${x.descCatalogo ? ' · -' + x.descCatalogo + '%' : ''}${x.dv ? ' · vendedor -' + x.dv + '%' : ''}</div></td><td class="num">${x.q}</td><td class="num">${dinero(x.precioFinal)}</td><td class="num">${dinero(x.totalLinea)}</td></tr>`).join('')}
       </tbody></table>
       <div style="display:flex;justify-content:space-between;margin-top:12px;font-size:14px"><span>Artículos: ${t.unidades}</span>${t.ahorro > 0 ? `<span style="color:var(--rojo-700)">Ahorro: ${dinero(t.ahorro)}</span>` : ''}</div>
-      ${t.vendedor > 0 ? `<div style="display:flex;justify-content:space-between;margin-top:6px;font-size:14px;color:var(--rojo-700)"><span>Descuento de vendedor${pedido.vendedor ? ' · autorizado por ' + esc(pedido.vendedor.nombre) : ''}</span><span>-${dinero(t.vendedor)}</span></div>` : ''}
+      ${t.vendedor > 0 ? `<div style="display:flex;justify-content:space-between;margin-top:6px;font-size:14px;color:var(--rojo-700)"><span>Descuento de vendedor${sn.vendedor ? ' · autorizado por ' + esc(sn.vendedor.nombre) : ''}</span><span>-${dinero(t.vendedor)}</span></div>` : ''}
       <div style="display:flex;justify-content:space-between;margin-top:8px;border-top:2px solid var(--linea);padding-top:10px"><strong style="font-size:18px">Total</strong><span class="tot">${dinero(t.final)}</span></div>
-      ${tasa ? `<div style="display:flex;justify-content:space-between;margin-top:6px;font-size:14px"><span>Total en bolívares · tasa BCV ${VJ.dineroBs(tasa.tasa)}${tasa.fecha ? ' del ' + esc(fechaTasa()) : ''}</span><strong>${enBs(t.final)}</strong></div>` : ''}
+      ${sn.tasa ? `<div style="display:flex;justify-content:space-between;margin-top:6px;font-size:14px"><span>Total en bolívares · tasa BCV ${VJ.dineroBs(sn.tasa.tasa)}${sn.tasa.fecha ? ' del ' + esc(sn.tasa.fecha.split('-').reverse().join('/')) : ''}</span><strong>${bsDe(t.final, sn)}</strong></div>` : ''}
       ${c.nota ? `<div style="margin-top:10px;font-size:13px"><strong>Nota:</strong> ${esc(c.nota)}</div>` : ''}
+      ${sn.numero ? `<div style="margin-top:10px;font-size:12.5px"><strong>Registrado por:</strong> ${esc(sn.vendedor ? sn.vendedor.nombre : '—')}</div>` : ''}
       <div style="margin-top:14px;font-size:11px;color:var(--gris)">Solicitud de pedido sujeta a confirmación de disponibilidad y precio. ${esc((window.VJ_LEGAL && VJ_LEGAL.empresa.razon) || '')} · RIF ${esc((window.VJ_LEGAL && VJ_LEGAL.empresa.rif) || '')}</div>`;
     btn.disabled = true; const txt = btn.textContent; btn.textContent = 'Generando…';
     try {
@@ -794,7 +911,7 @@
       const t = e.target;
       if (t.closest('[data-recargar]')) { location.reload(); return; }
       const ve = t.closest('[data-vendedor]');
-      if (ve) { if (ve.dataset.vendedor === 'desbloquear') desbloquearVendedor(); else { vendedorDesbloqueado = null; renderCarrito(); aviso('Descuentos de vendedor bloqueados.'); } return; }
+      if (ve) { const a = ve.dataset.vendedor; if (a === 'desbloquear') desbloquearVendedor(); else if (a === 'registrar') registrarPrepedido(); else { vendedorDesbloqueado = null; renderCarrito(); aviso('Descuentos de vendedor bloqueados.'); } return; }
       if (t.closest('[data-esp-agregar]')) { const id = Number(t.closest('[data-id]').dataset.id); if (agregar(id, 1)) aviso('Agregado a tu pedido.'); return; }
       const ir = t.closest('[data-esp-ir]'); if (ir) { irEsp(Number(ir.dataset.espIr), true); return; }
       const chip = t.closest('.subnav .chip');
@@ -862,6 +979,8 @@
       const ped = t.closest('[data-pedido]');
       if (ped) {
         const a = ped.dataset.pedido;
+        if (a === 'reenviar') reenviarPendientes(true);
+        if (a === 'nuevo' && confirm('¿Empezar un pedido nuevo? El prepedido registrado ya no se mostrará aquí (queda en el registro central).')) { pedido = { items: {}, cliente: { nombre: '', telefono: '', direccion: '', nota: '' }, vendedor: null, registro: null }; avisosPedido = []; guardarPedido(); actualizarContador(); renderCarrito(); renderListado(); }
         if (a === 'vaciar' && confirm('¿Vaciar todo el pedido?')) { pedido.items = {}; avisosPedido = []; guardarPedido(); actualizarContador(); renderCarrito(); renderListado(); }
         if (a === 'copiar') navigator.clipboard?.writeText(textoPedido()).then(() => aviso('Pedido copiado. Pégalo en tu chat.'), () => aviso('No se pudo copiar.'));
         if (a === 'imagen') descargarPedido(ped);
@@ -891,14 +1010,14 @@
       }
       else if (t.matches('[data-linea="dv-check"]')) {
         const id = Number(t.closest('[data-id]').dataset.id), it = pedido.items[id];
-        if (!it || !vendedorDesbloqueado) { t.checked = !!(it && it.dvActivo); return; }
+        if (!it || !vendedorDesbloqueado || pedido.registro) { t.checked = !!(it && it.dvActivo); return; }
         it.dvActivo = t.checked; if (!t.checked) it.dv = 0;
         atribuirVendedor(); guardarPedido(); renderCarrito();
         if (t.checked) { const i = document.querySelector(`.linea-pedido[data-id="${id}"] [data-linea="dv"]`); i && i.focus(); }
       }
       else if (t.matches('[data-linea="dv"]')) {
         const id = Number(t.closest('[data-id]').dataset.id), it = pedido.items[id], v = vendedorDesbloqueado;
-        if (!it || !v) return;
+        if (!it || !v || pedido.registro) return;
         let n = t.value.trim() === '' ? 0 : VJ.parsePorcentaje(t.value);
         if (isNaN(n) || n < 0) { aviso('Escribe un porcentaje válido.'); n = it.dv || 0; }
         if (n > v.maxDescuento) { aviso(`Tu tope es ${v.maxDescuento}%. Se ajustó.`); n = v.maxDescuento; }
@@ -917,7 +1036,7 @@
         const q = VJ.normTexto(t.value);
         t.parentElement.querySelectorAll('[data-marca-nombre]').forEach(l => { l.hidden = q && !l.dataset.marcaNombre.includes(q); });
       }
-      if (t.matches('[data-cliente]')) { pedido.cliente[t.dataset.cliente] = t.value; guardarPedido(); }
+      if (t.matches('[data-cliente]') && !pedido.registro) { pedido.cliente[t.dataset.cliente] = t.value; t.classList.remove('requerido'); guardarPedido(); }
     });
     document.addEventListener('keydown', e => {
       if (e.key === 'Enter' && e.target.id === 'claveVendedor') { e.preventDefault(); desbloquearVendedor(); return; }
@@ -926,7 +1045,7 @@
       if (e.key === 'Enter' && e.target.matches('[data-f-min],[data-f-max]')) e.target.blur();
     });
 
-    $('#abrirCarrito').addEventListener('click', () => { reconciliarPedido(); renderCarrito(); abrirHoja('#hojaCarrito'); });
+    $('#abrirCarrito').addEventListener('click', () => { reconciliarPedido(); renderCarrito(); abrirHoja('#hojaCarrito'); if (leerPendientes().length) reenviarPendientes(); });
     $('#abrirFiltros').addEventListener('click', () => { renderFiltros(); abrirHoja('#hojaFiltros'); });
 
     // Banner de descuentos especiales
@@ -978,6 +1097,7 @@
       return;
     }
     reconciliarPedido();
+    setTimeout(() => reenviarPendientes(), 2500);
     render();
     actualizarContador();
     if (abrirP && porId.has(abrirP)) abrirDetalle(abrirP);

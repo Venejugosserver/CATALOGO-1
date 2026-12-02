@@ -18,10 +18,17 @@
   <form class="acceso-caja" id="formAcceso">
     <img src="logo.png" alt="Venejugos" width="150">
     <h1>Panel de administración</h1>
-    <p>Digimarket · escribe la clave de tu fase:<br><strong>Inventario</strong> (precios, stock, promociones) o <strong>Visuales</strong> (fotos y banners)</p>
-    <label class="sr-only" for="clave">Clave</label>
-    <input type="password" id="clave" placeholder="Clave" autocomplete="current-password" autocapitalize="characters" required>
-    <button class="btn btn-primario" type="submit">Entrar</button>
+    <div id="pasoClave">
+      <p>Digimarket · escribe la clave del panel</p>
+      <label class="sr-only" for="clave">Clave</label>
+      <input type="password" id="clave" placeholder="Clave" autocomplete="current-password" autocapitalize="characters" required>
+      <button class="btn btn-primario" type="submit">Entrar</button>
+    </div>
+    <div id="pasoFase" class="paso-fase" hidden>
+      <p>¿En qué vas a trabajar?</p>
+      <button type="button" class="fase" data-fase="inventario"><strong>Inventario</strong><span>Precios, stock, promociones, descuentos, vendedores, tasa BCV e historial</span></button>
+      <button type="button" class="fase" data-fase="visuales"><strong>Visuales</strong><span>Fotos de productos y banners de promociones</span></button>
+    </div>
     <div class="error" id="errorAcceso" role="alert"></div>
   </form>
 </div>
@@ -49,6 +56,7 @@
       <button role="tab" class="pestana" data-tab="promociones" aria-selected="false">Promociones del mes</button>
       <button role="tab" class="pestana" data-tab="especiales" aria-selected="false">Descuentos especiales</button>
       <button role="tab" class="pestana" data-tab="vendedores" aria-selected="false">Vendedores</button>
+      <button role="tab" class="pestana" data-tab="historial" aria-selected="false">Historial y estadísticas</button>
       <button role="tab" class="pestana" data-tab="importar" aria-selected="false">Cargar inventario</button>
       <button role="tab" class="pestana" data-tab="imagenes" aria-selected="false" hidden>Fotos en lote</button>
       <button role="tab" class="pestana" data-tab="banners" aria-selected="false" hidden>Banners de promociones</button>
@@ -245,6 +253,39 @@
       </div>
     </section>
 
+    <!-- HISTORIAL Y ESTADÍSTICAS (conector) -->
+    <section class="tab" id="tab-historial" role="tabpanel" hidden>
+      <div class="tarjeta-adm">
+        <div class="cab-adm">
+          <div>
+            <h2>Historial de descuentos de vendedor</h2>
+            <p class="nota">Cada prepedido que un vendedor registra desde el catálogo llega aquí a través del conector, con su descuento, el vendedor responsable y la tasa BCV del día.</p>
+          </div>
+          <div class="botones"><button class="btn btn-azul" id="btnHistCargar">Actualizar</button><button class="btn" id="btnHistExcel" disabled>Exportar a Excel</button></div>
+        </div>
+        <div class="filtros-hist">
+          <label class="campo"><span>Desde</span><input type="date" id="hDesde"></label>
+          <label class="campo"><span>Hasta</span><input type="date" id="hHasta"></label>
+          <label class="campo"><span>Vendedor</span><select id="hVendedor"><option value="">Todos</option></select></label>
+          <label class="campo"><span>Buscar</span><input type="search" id="hBuscar" placeholder="Producto, cliente o N.° de prepedido"></label>
+        </div>
+        <div id="histEstado" class="nota"></div>
+      </div>
+      <div id="histContenido" hidden>
+        <div class="kpis kpis-hist" id="histKpis"></div>
+        <div class="graficos">
+          <figure class="tarjeta-adm grafico"><figcaption>Descuento por vendedor (USD)</figcaption><div id="gVendedor"></div></figure>
+          <figure class="tarjeta-adm grafico"><figcaption>Descuento por día (USD)</figcaption><div id="gDia"></div></figure>
+          <figure class="tarjeta-adm grafico"><figcaption>Productos más descontados (USD)</figcaption><div id="gProducto"></div></figure>
+          <figure class="tarjeta-adm grafico"><figcaption>Tasa BCV registrada (Bs por USD)</figcaption><div id="gTasa"></div></figure>
+        </div>
+        <div class="tarjeta-adm">
+          <h2>Detalle de descuentos</h2>
+          <div class="desplazable" style="max-height:520px"><table class="tabla-mini" id="tablaHist"></table></div>
+        </div>
+      </div>
+    </section>
+
     <!-- CONEXIÓN -->
     <section class="tab" id="tab-conexion" role="tabpanel" hidden>
       <div class="tarjeta-adm">
@@ -263,6 +304,13 @@
           <button class="btn" id="btnRecargarGH">Recargar datos desde GitHub</button>
         </div>
         <div id="resultadoCfg" class="nota" style="margin-top:10px"></div>
+      </div>
+
+      <div class="tarjeta-adm">
+        <h2>Conector con el catálogo</h2>
+        <p class="nota">El conector (Google Apps Script) recibe los prepedidos que registran los vendedores en el catálogo, guarda el histórico de descuentos y de tasas BCV, y se los entrega a este panel. Se instala una vez siguiendo las instrucciones de <code>conector.gs</code>; su URL va en <code>conector.js</code>.</p>
+        <div id="estadoConector" class="nota"></div>
+        <div class="botones"><button class="btn" id="btnProbarConector">Probar conector</button></div>
       </div>
 
       <div class="tarjeta-adm">
@@ -338,6 +386,7 @@
 
 <script src="xlsx.full.min.js" defer></script>
 <script src="legal.js"></script>
+<script src="conector.js"></script>
 <script src="consentimiento.js"></script>
 <script src="comun.js"></script>
 <script src="admin.js"></script>

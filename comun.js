@@ -335,12 +335,35 @@
     if (!d || typeof d !== 'object') return null;
     const t = parseNumero(d.tasa);
     if (!(t > 0)) return null;
+    // Histórico de tasas publicadas (una por día, la más reciente primero)
+    const vistos = new Set();
+    const historial = (Array.isArray(d.historial) ? d.historial : [])
+      .map(h => ({ fecha: /^\d{4}-\d{2}-\d{2}$/.test(h && h.fecha) ? h.fecha : '', tasa: Math.round((parseNumero(h && h.tasa) || 0) * 10000) / 10000, fuente: String((h && h.fuente) || '').slice(0, 80) }))
+      .filter(h => h.fecha && h.tasa > 0 && !vistos.has(h.fecha) && vistos.add(h.fecha))
+      .sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 400);
     return {
       tasa: Math.round(t * 10000) / 10000,
       fecha: /^\d{4}-\d{2}-\d{2}$/.test(d.fecha) ? d.fecha : '',
       actualizado: String(d.actualizado || ''),
-      fuente: String(d.fuente || '').slice(0, 80)
+      fuente: String(d.fuente || '').slice(0, 80),
+      historial
     };
+  }
+  /* ---------- Conector con el panel administrativo (Apps Script) ---------- */
+  const urlConector = () => String((global.VJ_CONECTOR && global.VJ_CONECTOR.url) || '').trim();
+  async function conector(accion, datos, ms = 20000) {
+    const url = urlConector();
+    if (!url) { const e = new Error('El conector no está configurado (conector.js).'); e.sinConector = true; throw e; }
+    const ctrl = new AbortController(); const reloj = setTimeout(() => ctrl.abort(), ms);
+    try {
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ accion, ...datos }), signal: ctrl.signal });
+      const d = await r.json();
+      if (!d || !d.ok) throw new Error((d && d.error) || ('el conector respondió ' + r.status));
+      return d;
+    } catch (e) {
+      if (e.name === 'AbortError') throw new Error('El conector no respondió a tiempo.');
+      throw e;
+    } finally { clearTimeout(reloj); }
   }
   // Bolívares de un monto en USD, redondeado al céntimo
   const bolivares = (usd, tasa) => Math.round((Number(usd) || 0) * (Number(tasa) || 0) * 100) / 100;
@@ -410,6 +433,7 @@
     normalizarPromociones, estadoPromo, promosActivas, indicePromos, hoyISO,
     precioFinal, estadoStock, normalizarEspeciales, especialesComoPromos, normalizarVendedores,
     normalizarTasa, bolivares, dineroBs, diasDesde, extraerTasa,
+    conector, urlConector,
     hashClaveVendedor, nuevaSal, identificarVendedor, precioConVendedor, ITER_VENDEDOR, terminosBusqueda, textoIndexable, shaGitBlob, debounce, almacen
   };
 })(window);

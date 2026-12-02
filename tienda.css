@@ -805,3 +805,68 @@ dialog.consent::backdrop { background: rgba(4, 14, 60, .62); backdrop-filter: bl
 .dv-check.bloqueado { color: var(--gris-claro); cursor: not-allowed; }
 .dv-pct { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--rojo-700); }
 .dv-pct input { width: 62px; height: 34px; border: 1px solid var(--rojo); border-radius: 8px; text-align: right; padding: 0 8px; background: #fff; font-weight: 700; }
+
+/* =========================================================================
+   PREPEDIDO CON DESCUENTO DE VENDEDOR · casilla junto al precio y bloqueo
+   ========================================================================= */
+.caja-vendedor.sin { border-style: dashed; background: #f4f6fb; }
+.cv-acciones { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.precio-fila { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-top: 4px; }
+.precio-fila .pu { font-weight: 800; color: var(--azul-900); font-size: 14px; }
+.precio-fila .dv-check { padding: 3px 8px 3px 6px; border-radius: 999px; border: 1px solid var(--linea); background: #fff; font-size: 12.5px; transition: border-color .2s, background .2s, opacity .2s; }
+.precio-fila .dv-check:has(input:checked) { border-color: var(--rojo); background: var(--rojo-050); color: var(--rojo-700); }
+.precio-fila .dv-check.bloqueado { opacity: .6; }
+.precio-fila .dv-check span { display: inline-flex; align-items: center; gap: 3px; }
+.precio-fila .dv-pct input { width: 56px; height: 30px; }
+.linea-pedido .cantidad { margin-top: 6px; }
+.dv-sello { display: inline-block; background: var(--rojo-050); color: var(--rojo-700); border: 1px solid #f4b8bd; border-radius: 6px; padding: 0 5px; font-weight: 700; font-size: 11.5px; }
+.registro-ok { display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: start; padding: 14px; margin-bottom: 10px; border-radius: 14px;
+  background: linear-gradient(135deg, #eaf7ef, #f6fbf8); border: 1px solid #9fd3b4; color: var(--verde); }
+.registro-ok.pendiente { background: linear-gradient(135deg, #fff7e0, #fffcf2); border-color: #f1d78a; color: #6b4e00; }
+.registro-ok strong { display: block; font-family: var(--fuente-display); font-size: 20px; letter-spacing: -.01em; color: inherit; }
+.registro-ok span { display: block; font-size: 13px; color: var(--gris); }
+.ro-sello { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: currentColor; }
+.ro-sello svg { color: #fff; width: 22px; height: 22px; }
+.linea-pedido.congelada { opacity: .96; }
+.ficha-cliente { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 14px; margin: 12px 0 0; padding: 12px; background: var(--fondo); border-radius: 10px; }
+.ficha-cliente dt { color: var(--gris); }
+.ficha-cliente dd { margin: 0; font-weight: 600; }
+.campo input.requerido { border-color: var(--rojo); box-shadow: 0 0 0 3px rgba(226, 0, 26, .15); }
+
+/* =========================================================================
+   MOVIMIENTO · transiciones más dinámicas (respetan "reducir movimiento")
+   ========================================================================= */
+@media (prefers-reduced-motion: no-preference) {
+  /* Las tarjetas entran escalonadas cada vez que cambia el listado */
+  .grid .tarjeta, .fila-scroll .tarjeta { animation: entraTarjeta .46s var(--ease) both; animation-delay: calc(var(--i, 0) * 28ms); }
+  @keyframes entraTarjeta { from { opacity: 0; transform: translateY(14px) scale(.975); } }
+  .linea-pedido.tarjeta-linea { animation: entraLinea .34s var(--ease) both; animation-delay: calc(var(--i, 0) * 30ms); }
+  @keyframes entraLinea { from { opacity: 0; transform: translateX(16px); } }
+  /* Hojas con resorte */
+  .hoja { transition: transform .42s cubic-bezier(.32, .72, 0, 1), opacity .3s, visibility 0s linear .42s; }
+  .hoja.abierta { transition: transform .42s cubic-bezier(.32, .72, 0, 1), opacity .3s, visibility 0s; }
+  .hoja.centro { transition: transform .38s cubic-bezier(.32, .72, 0, 1), opacity .25s, visibility 0s linear .38s; }
+  .hoja.centro.abierta { transition: transform .38s cubic-bezier(.32, .72, 0, 1), opacity .25s, visibility 0s; }
+  .velo { transition: opacity .3s; }
+  /* Respuesta táctil */
+  .btn, .btn-agregar, .chip, .subnav .chip, .esp-btn, .promos-ctrl, .paginacion button { transition: transform .16s var(--ease), box-shadow .2s, background .2s, border-color .2s, color .2s; }
+  .btn:active, .btn-agregar:active, .subnav .chip:active, .esp-btn:active, .paginacion button:active { transform: scale(.96); }
+  .btn-agregar.listo { animation: listo .5s var(--ease); }
+  @keyframes listo { 30% { transform: scale(1.06); } }
+  /* Totales que cambian */
+  .pulso { animation: pulso .5s var(--ease); display: inline-block; }
+  @keyframes pulso { 40% { transform: scale(1.08); color: var(--rojo-700); } }
+  /* Candado que se abre */
+  .caja-vendedor.abierta .candado .arco { transform-origin: 16px 11px; animation: abreArco .5s var(--ease); }
+  @keyframes abreArco { from { transform: translateY(2px); } }
+  .caja-vendedor { animation: aparece .3s var(--ease); }
+  .registro-ok { animation: sello .55s cubic-bezier(.2, 1.4, .4, 1); }
+  @keyframes sello { from { opacity: 0; transform: scale(.92); } }
+  @keyframes aparece { from { opacity: 0; transform: translateY(6px); } }
+  .chip-activo { animation: aparece .25s var(--ease); }
+  .contador.salto { animation: salto .45s cubic-bezier(.2, 1.6, .4, 1); }
+  @media (hover: hover) and (pointer: fine) {
+    .tarjeta .foto img { transition: transform .35s var(--ease); }
+    .tarjeta:hover .foto img { transform: scale(1.05); }
+  }
+}

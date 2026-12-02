@@ -39,10 +39,11 @@
       ...extra
     };
   }
+  const urlRegistro = () => L.registroUrl || (window.VJ_CONECTOR && window.VJ_CONECTOR.url) || '';
   async function enviar(r) {
-    if (!L.registroUrl) return 'local';
+    if (!urlRegistro()) return 'local';
     try {
-      const resp = await fetch(L.registroUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(r) });
+      const resp = await fetch(urlRegistro(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(r) });
       const d = await resp.json().catch(() => ({}));
       return resp.ok && d.ok ? 'enviado' : 'pendiente';
     } catch (e) { return 'pendiente'; }
@@ -59,7 +60,7 @@
   }
   // Si se activa el registro central después, envía lo que quedó solo en local
   async function reenviarPendientes() {
-    if (!L.registroUrl) return;
+    if (!urlRegistro()) return;
     const log = leer(C_LOG, []);
     let cambio = false;
     for (const it of log) {

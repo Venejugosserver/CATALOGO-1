@@ -11,12 +11,14 @@
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
-  /* ---------- Acceso por rol (2 fases de trabajo) ----------
-     Solo se guarda el SHA-256 de cada clave, normalizada sin espacios y en
-     mayúsculas ("INVENTARIO 2026" = "inventario2026"). Ver README para cambiarlas. */
+  /* ---------- Acceso: una sola clave para todos los paneles ----------
+     Solo se guarda el SHA-256 de la clave, en mayúsculas y sin espacios
+     ("Digimarket 2026" = "DIGIMARKET2026"). Después se elige la fase de trabajo.
+     La misma huella está en conector.gs para leer el historial. Ver README. */
+  const HASH_CLAVE = 'ec0545d6dd7c4fde214fcd95a61682baa4899c1c7a4d304dd74a1fbe9d4e0807';
   const ROLES = {
-    inventario: { nombre: 'Inventario', hash: 'c168b468c4c066b30fda7608b85a058dbff55a8b8b20b061e1c289b31f75dd84', tabs: ['productos', 'promociones', 'especiales', 'vendedores', 'importar', 'conexion'] },
-    visuales:   { nombre: 'Visuales',   hash: '7b908c005b13ad0bb5ca5371ab5bc5dd11975b108d219d6f5b42ab9657ef26ae', tabs: ['fotos', 'imagenes', 'banners', 'conexion'] }
+    inventario: { nombre: 'Inventario', tabs: ['productos', 'promociones', 'especiales', 'vendedores', 'historial', 'importar', 'conexion'] },
+    visuales:   { nombre: 'Visuales', tabs: ['fotos', 'imagenes', 'banners', 'conexion'] }
   };
   // Campos que cada rol puede modificar. Al publicar, SOLO estos campos se
   // mezclan sobre la versión más reciente en GitHub; el resto se respeta.
@@ -34,12 +36,22 @@
     const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
     return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
   }
+  // La clave queda solo en esta pestaña: el conector la pide para entregar el historial
+  let claveSesion = sesion.getItem('vj_admin_k') || '';
   $('#formAcceso').addEventListener('submit', async e => {
     e.preventDefault();
-    const h = await sha256(normClave($('#clave').value));
-    const rol = Object.keys(ROLES).find(k => ROLES[k].hash === h);
-    if (rol) { sesion.setItem('vj_admin_rol', rol); entrar(rol); }
-    else { $('#errorAcceso').textContent = 'Clave incorrecta.'; $('#clave').select(); }
+    if (!$('#pasoFase').hidden) return;
+    const k = normClave($('#clave').value);
+    if (await sha256(k) === HASH_CLAVE) {
+      claveSesion = k; sesion.setItem('vj_admin_k', k);
+      $('#errorAcceso').textContent = '';
+      $('#pasoClave').hidden = true; $('#pasoFase').hidden = false;
+      $('#pasoFase .fase').focus();
+    } else { $('#errorAcceso').textContent = 'Clave incorrecta.'; $('#clave').select(); }
+  });
+  $('#pasoFase').addEventListener('click', e => {
+    const b = e.target.closest('[data-fase]'); if (!b || !claveSesion) return;
+    sesion.setItem('vj_admin_rol', b.dataset.fase); entrar(b.dataset.fase);
   });
   function entrar(rol) {
     ROL = rol; document.body.dataset.rol = rol;
@@ -88,7 +100,7 @@
     const validos = new Set(productos.map(p => p.id));
     return JSON.stringify(lista.filter(e => validos.has(e.producto)).map(e => ordenar(e, ORDEN_ESP)), null, 1) + '\n';
   }
-  const serializarTasa = t => t ? JSON.stringify({ tasa: t.tasa, fecha: t.fecha, actualizado: t.actualizado, fuente: t.fuente }, null, 1) + '\n' : '';
+  const serializarTasa = t => t ? JSON.stringify({ tasa: t.tasa, fecha: t.fecha, actualizado: t.actualizado, fuente: t.fuente, historial: t.historial || [] }, null, 1) + '\n' : '';
   const serializarVendedores = lista => JSON.stringify(lista.map(v => ordenar(v, ORDEN_VEN)), null, 1) + '\n';
   function reindexar() {
     porId.clear(); for (const p of inv) porId.set(p.id, p);
@@ -778,6 +790,113 @@
   }
 
   /* =======================================================================
+     HISTORIAL Y ESTADÍSTICAS DE DESCUENTOS (vía conector)
+     ======================================================================= */
+  const hist = { cargado: false, cargando: false, prepedidos: [], descuentos: [], tasas: [] };
+  const n2 = x => Math.round((Number(x) || 0) * 100) / 100;
+  const diaDe = iso => String(iso || '').slice(0, 10);
+  function pintarEstadoConector(msg) {
+    const el = $('#estadoConector'); if (!el) return;
+    el.innerHTML = msg || (VJ.urlConector() ? `URL configurada: <code>${esc(VJ.urlConector())}</code>` : '<span class="alerta-txt">Aún no está configurado: los prepedidos se quedan en el equipo de cada vendedor. Sigue las instrucciones de conector.gs y pega la URL en conector.js.</span>');
+  }
+  async function probarConector() {
+    if (!VJ.urlConector()) { pintarEstadoConector(); return; }
+    pintarEstadoConector('Probando…');
+    try { await VJ.conector('verificar', { clave: claveSesion }, 15000); pintarEstadoConector(`<span class="baja">✓ Conector en línea y clave aceptada.</span> <code>${esc(VJ.urlConector())}</code>`); }
+    catch (e) { pintarEstadoConector(`<span class="alerta-txt">✕ ${esc(e.message)}</span>`); }
+  }
+  async function cargarHistorial() {
+    const est = $('#histEstado');
+    if (!VJ.urlConector()) {
+      est.innerHTML = '<span class="alerta-txt">El conector no está configurado.</span> Instálalo con las instrucciones de <code>conector.gs</code> y pega su URL en <code>conector.js</code>. Mientras tanto, los prepedidos quedan guardados en el equipo de cada vendedor y se enviarán solos cuando exista.';
+      return;
+    }
+    hist.cargando = true; est.textContent = 'Cargando historial…'; $('#btnHistCargar').disabled = true;
+    try {
+      const d = await VJ.conector('historial', { clave: claveSesion, desde: $('#hDesde').value, hasta: $('#hHasta').value }, 45000);
+      Object.assign(hist, { prepedidos: d.prepedidos || [], descuentos: d.descuentos || [], tasas: d.tasas || [], cargado: true });
+      const vend = [...new Set(hist.prepedidos.map(p => p.vendedor).filter(Boolean))].sort();
+      const sel = $('#hVendedor'), actual = sel.value;
+      sel.innerHTML = '<option value="">Todos</option>' + vend.map(v => `<option>${esc(v)}</option>`).join(''); sel.value = vend.includes(actual) ? actual : '';
+      est.textContent = `Actualizado ${new Date().toLocaleTimeString('es-VE')} · ${hist.prepedidos.length} prepedidos, ${hist.descuentos.length} productos con descuento.`;
+      renderHistorial();
+    } catch (e) { est.innerHTML = `<span class="alerta-txt">No se pudo leer el historial: ${esc(e.message)}</span>`; }
+    finally { hist.cargando = false; $('#btnHistCargar').disabled = false; }
+  }
+  function filtrosHist() {
+    const v = $('#hVendedor').value, terms = VJ.terminosBusqueda($('#hBuscar').value);
+    const pasa = o => (!v || o.vendedor === v) && (!terms.length || terms.every(w => VJ.normTexto([o.numero, o.producto, o.cliente, o.codigo, o.vendedor].join(' ')).includes(w)));
+    return { pre: hist.prepedidos.filter(pasa), desc: hist.descuentos.filter(pasa) };
+  }
+  function agrupar(lista, clave, valor) {
+    const m = new Map(); lista.forEach(o => { const k = clave(o); m.set(k, n2((m.get(k) || 0) + valor(o))); });
+    return [...m.entries()];
+  }
+  function graficoBarras(datos, fmt) {
+    if (!datos.length) return '<p class="nota">Sin datos.</p>';
+    const max = Math.max(...datos.map(d => d[1])) || 1;
+    return `<div class="barras">${datos.map(([k, v], i) => `<div class="barra" style="--i:${i}"><span class="barra-k" title="${esc(k)}">${esc(k)}</span><span class="barra-v"><i style="--w:${(v / max * 100).toFixed(1)}%"></i></span><b>${fmt(v)}</b></div>`).join('')}</div>`;
+  }
+  function graficoLinea(puntos, fmt, color) {
+    if (puntos.length < 2) return puntos.length ? `<p class="nota">${esc(puntos[0][0])}: <strong>${fmt(puntos[0][1])}</strong></p>` : '<p class="nota">Sin datos.</p>';
+    const W = 560, H = 190, pl = 8, pr = 8, pt = 14, pb = 26;
+    const ys = puntos.map(p => p[1]), min = Math.min(...ys), max = Math.max(...ys), rango = (max - min) || 1;
+    const x = i => pl + i * (W - pl - pr) / (puntos.length - 1), y = v => pt + (1 - (v - min) / rango) * (H - pt - pb);
+    const d = puntos.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p[1]).toFixed(1)}`).join(' ');
+    const area = `${d} L${x(puntos.length - 1).toFixed(1)},${H - pb} L${x(0).toFixed(1)},${H - pb} Z`;
+    const etq = [0, puntos.length - 1].map(i => `<text x="${x(i)}" y="${H - 8}" text-anchor="${i ? 'end' : 'start'}">${esc(puntos[i][0].split('-').reverse().slice(0, 2).join('/'))}</text>`).join('');
+    return `<svg class="linea-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Serie de ${puntos.length} puntos, de ${fmt(min)} a ${fmt(max)}">
+      <path d="${area}" fill="${color}" opacity=".12"/><path class="trazo" pathLength="1" d="${d}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+      ${puntos.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p[1]).toFixed(1)}" r="3.5" fill="${color}"><title>${esc(p[0])}: ${fmt(p[1])}</title></circle>`).join('')}
+      <text x="${W - pr}" y="${pt - 2}" text-anchor="end">${fmt(max)}</text>${etq}</svg>`;
+  }
+  function contarHasta(el, fin, fmt) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = fmt(fin); return; }
+    const t0 = performance.now(), dur = 650;
+    const paso = t => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = fmt(fin * e); if (k < 1) requestAnimationFrame(paso); };
+    requestAnimationFrame(paso);
+  }
+  function renderHistorial() {
+    $('#histContenido').hidden = false; $('#btnHistExcel').disabled = !hist.cargado;
+    const { pre, desc } = filtrosHist();
+    const totalDesc = n2(desc.reduce((a, d) => a + (Number(d.descuento_total_usd) || 0), 0));
+    const totalBs = n2(desc.reduce((a, d) => a + (Number(d.descuento_total_bs) || 0), 0));
+    const conDesc = pre.filter(p => Number(p.descuento_vendedor_usd) > 0).length;
+    const ventas = n2(pre.reduce((a, p) => a + (Number(p.total_usd) || 0), 0));
+    const pctProm = desc.length ? desc.reduce((a, d) => a + (Number(d.descuento_vendedor_pct) || 0), 0) / desc.length : 0;
+    const porVend = agrupar(desc, d => d.vendedor || '—', d => Number(d.descuento_total_usd) || 0).sort((a, b) => b[1] - a[1]);
+    const kpis = [[pre.length, 'Prepedidos', x => Math.round(x).toLocaleString('es-VE')], [conDesc, 'Con descuento', x => Math.round(x).toLocaleString('es-VE')],
+      [ventas, 'Total prepedidos', dinero], [totalDesc, 'Descuento otorgado', dinero], [totalBs, 'Descuento en Bs', VJ.dineroBs],
+      [pctProm, '% promedio', x => x.toFixed(1) + '%']];
+    $('#histKpis').innerHTML = kpis.map(([, t], i) => `<div class="kpi" style="--i:${i}"><b data-k="${i}">0</b><span>${t}</span></div>`).join('')
+      + (porVend[0] ? `<div class="kpi" style="--i:6"><b style="font-size:18px">${esc(porVend[0][0])}</b><span>Más descuento otorgado</span></div>` : '');
+    kpis.forEach(([v, , fmt], i) => contarHasta($(`#histKpis [data-k="${i}"]`), v, fmt));
+    $('#gVendedor').innerHTML = graficoBarras(porVend.slice(0, 10), dinero);
+    $('#gDia').innerHTML = graficoLinea(agrupar(desc, d => diaDe(d.recibido_servidor), d => Number(d.descuento_total_usd) || 0).sort((a, b) => a[0].localeCompare(b[0])), dinero, '#e2001a');
+    $('#gProducto').innerHTML = graficoBarras(agrupar(desc, d => d.producto || '—', d => Number(d.descuento_total_usd) || 0).sort((a, b) => b[1] - a[1]).slice(0, 8), dinero);
+    const tasas = new Map(); hist.tasas.forEach(t => tasas.set(diaDe(t.fecha), Number(t.tasa)));
+    ((tasa && tasa.historial) || []).forEach(h => { if (!tasas.has(h.fecha)) tasas.set(h.fecha, h.tasa); });
+    $('#gTasa').innerHTML = graficoLinea([...tasas.entries()].filter(([f]) => (!$('#hDesde').value || f >= $('#hDesde').value) && (!$('#hHasta').value || f <= $('#hHasta').value)).sort((a, b) => a[0].localeCompare(b[0])), x => VJ.dineroBs(x), '#1f4fd1');
+    $('#tablaHist').innerHTML = `<thead><tr><th>Fecha</th><th>Prepedido</th><th>Vendedor</th><th>Cliente</th><th>Producto</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Desc.</th><th class="num">Descuento USD</th><th class="num">Tasa</th><th class="num">Descuento Bs</th></tr></thead><tbody>
+      ${desc.slice().reverse().slice(0, 1000).map(d => `<tr><td>${esc(new Date(d.recibido_servidor).toLocaleString('es-VE', { dateStyle: 'short', timeStyle: 'short' }))}</td><td>${esc(d.numero)}</td><td>${esc(d.vendedor)}</td><td>${esc(d.cliente)}</td><td>${esc(d.producto)}${d.codigo ? `<br><small>${esc(d.codigo)}</small>` : ''}</td><td class="num">${esc(d.cantidad)}</td><td class="num">${dinero(d.precio_catalogo_usd)}</td><td class="num alerta-txt">-${esc(d.descuento_vendedor_pct)}%</td><td class="num"><strong>${dinero(d.descuento_total_usd)}</strong></td><td class="num">${d.tasa_bcv ? VJ.dineroBs(d.tasa_bcv) : '—'}</td><td class="num">${d.descuento_total_bs !== '' ? VJ.dineroBs(d.descuento_total_bs) : '—'}</td></tr>`).join('') || '<tr><td colspan="11">No hay descuentos con estos filtros.</td></tr>'}</tbody>`;
+  }
+  function exportarHistorial() {
+    if (typeof XLSX === 'undefined') { aviso('La librería de Excel aún está cargando.'); return; }
+    const { pre, desc } = filtrosHist();
+    const wb = XLSX.utils.book_new();
+    const hoja = (filas, nombre, cols) => { const ws = XLSX.utils.json_to_sheet(filas.length ? filas : [{}]); if (cols) ws['!cols'] = cols.map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, nombre); };
+    hoja(desc.map(d => ({ 'Fecha': new Date(d.recibido_servidor), 'Prepedido': d.numero, 'Vendedor': d.vendedor, 'Cliente': d.cliente, 'Código': d.codigo, 'Producto': d.producto, 'Marca': d.marca, 'Cantidad': Number(d.cantidad), 'Precio catálogo USD': Number(d.precio_catalogo_usd), 'Descuento %': Number(d.descuento_vendedor_pct), 'Precio final USD': Number(d.precio_final_usd), 'Descuento total USD': Number(d.descuento_total_usd), 'Total línea USD': Number(d.total_linea_usd), 'Tasa BCV': Number(d.tasa_bcv) || '', 'Descuento total Bs': d.descuento_total_bs === '' ? '' : Number(d.descuento_total_bs), 'Total línea Bs': d.total_linea_bs === '' ? '' : Number(d.total_linea_bs) })), 'Descuentos', [17, 11, 18, 22, 12, 40, 18, 9, 12, 10, 12, 14, 12, 10, 14, 14]);
+    hoja(pre.map(p => ({ 'Prepedido': p.numero, 'Fecha': new Date(p.recibido_servidor), 'Vendedor': p.vendedor, 'Cliente': p.cliente, 'Teléfono': p.telefono, 'Artículos': Number(p.articulos), 'Subtotal USD': Number(p.subtotal_usd), 'Ahorro promociones USD': Number(p.ahorro_promociones_usd), 'Descuento vendedor USD': Number(p.descuento_vendedor_usd), 'Total USD': Number(p.total_usd), 'Tasa BCV': Number(p.tasa_bcv) || '', 'Fecha tasa': p.fecha_tasa, 'Total Bs': p.total_bs === '' ? '' : Number(p.total_bs) })), 'Prepedidos', [11, 17, 18, 22, 14, 9, 12, 14, 14, 11, 10, 11, 14]);
+    const porV = new Map();
+    desc.forEach(d => { const k = d.vendedor || '—'; const o = porV.get(k) || { 'Vendedor': k, 'Productos descontados': 0, 'Descuento total USD': 0, 'Descuento total Bs': 0, '% promedio': 0 }; o['Productos descontados']++; o['Descuento total USD'] = n2(o['Descuento total USD'] + (Number(d.descuento_total_usd) || 0)); o['Descuento total Bs'] = n2(o['Descuento total Bs'] + (Number(d.descuento_total_bs) || 0)); o['% promedio'] += Number(d.descuento_vendedor_pct) || 0; porV.set(k, o); });
+    hoja([...porV.values()].map(o => ({ ...o, '% promedio': n2(o['% promedio'] / o['Productos descontados']), 'Prepedidos': pre.filter(p => (p.vendedor || '—') === o.Vendedor).length })), 'Resumen por vendedor', [22, 12, 14, 14, 11, 11]);
+    const tasas = new Map(); hist.tasas.forEach(t => tasas.set(diaDe(t.fecha), { 'Fecha': diaDe(t.fecha), 'Tasa BCV (Bs/USD)': Number(t.tasa), 'Fuente': t.fuente }));
+    ((tasa && tasa.historial) || []).forEach(h => { if (!tasas.has(h.fecha)) tasas.set(h.fecha, { 'Fecha': h.fecha, 'Tasa BCV (Bs/USD)': h.tasa, 'Fuente': h.fuente }); });
+    hoja([...tasas.values()].sort((a, b) => a.Fecha.localeCompare(b.Fecha)), 'Tasas BCV', [12, 16, 30]);
+    XLSX.writeFile(wb, `historial-descuentos-${VJ.hoyISO()}.xlsx`);
+  }
+
+  /* =======================================================================
      TASA BCV (fase Inventario)
      ======================================================================= */
   let tasaPropuesta = null;
@@ -843,9 +962,15 @@
     if (!(valor > 0)) { err.textContent = 'Escribe una tasa válida, por ejemplo 245,6712.'; return; }
     if (fecha && VJ.diasDesde(fecha) < 0 && VJ.diasDesde(fecha) < -5) { err.textContent = 'La fecha está demasiado adelantada.'; return; }
     if (tasa && Math.abs(valor / tasa.tasa - 1) > 0.25 && !confirm(`La nueva tasa (${VJ.dineroBs(valor)}) difiere más de 25 % de la actual (${VJ.dineroBs(tasa.tasa)}). ¿Es correcta?`)) return;
-    tasa = VJ.normalizarTasa({ tasa: valor, fecha: fecha || VJ.hoyISO(), actualizado: new Date().toISOString(), fuente });
+    const dia = fecha || VJ.hoyISO();
+    const previo = (tasa && tasa.historial) || [];
+    const historial = [{ fecha: dia, tasa: valor, fuente }, ...previo.filter(h => h.fecha !== dia)];
+    tasa = VJ.normalizarTasa({ tasa: valor, fecha: dia, actualizado: new Date().toISOString(), fuente, historial });
     cerrarHojas(); pintarBotonTasa(); renderTabla(); marcarCambios();
     aviso(`Tasa ${VJ.dineroBs(tasa.tasa)} lista. Pulsa “Publicar cambios” para que el catálogo la use.`, 5000);
+    // Registro del día en el conector (histórico de tasas)
+    if (VJ.urlConector()) VJ.conector('tasa', { clave: claveSesion, tasa: { fecha: dia, tasa: tasa.tasa, fuente } })
+      .then(() => aviso('Tasa del día guardada en el histórico.'), err => aviso('La tasa no se pudo guardar en el histórico: ' + err.message, 6000));
   }
 
   /* =======================================================================
@@ -1657,7 +1782,10 @@
   function activarTab(t) {
     $$('.pestana').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
     $$('.tab').forEach(s => { s.hidden = s.id !== 'tab-' + t; });
+    const panel = $('#tab-' + t); if (panel) { panel.classList.remove('entra-tab'); void panel.offsetWidth; panel.classList.add('entra-tab'); }
     window.scrollTo({ top: 0 });
+    if (t === 'historial' && !hist.cargado && !hist.cargando) cargarHistorial();
+    if (t === 'conexion') pintarEstadoConector();
   }
 
   /* =======================================================================
@@ -1668,7 +1796,7 @@
     $('#btnPublicar').addEventListener('click', abrirPublicar);
     $('#btnSalir').addEventListener('click', () => {
       if (estadoCambios().sucio && !confirm('Tienes cambios sin publicar (quedan guardados como borrador en este equipo). ¿Salir?')) return;
-      saliendo = true; sesion.removeItem('vj_admin_rol'); location.reload();
+      saliendo = true; sesion.removeItem('vj_admin_rol'); sesion.removeItem('vj_admin_k'); location.reload();
     });
     // Fase Visuales: fotos por producto
     $('#ffBuscar').addEventListener('input', VJ.debounce(() => { vistaF.q = $('#ffBuscar').value; vistaF.pag = 1; renderFotos(); }, 180));
@@ -1700,6 +1828,14 @@
       const pr = promos.find(p => p.id === q.closest('[data-banner-promo]').dataset.bannerPromo); if (!pr) return;
       pr[q.dataset.quitarBanner === 'movil' ? 'imagenMovil' : 'imagen'] = ''; renderBanners(); marcarCambios();
     });
+    // Historial y estadísticas
+    $('#btnHistCargar').addEventListener('click', cargarHistorial);
+    $('#btnHistExcel').addEventListener('click', exportarHistorial);
+    $('#hVendedor').addEventListener('change', () => hist.cargado && renderHistorial());
+    $('#hBuscar').addEventListener('input', VJ.debounce(() => hist.cargado && renderHistorial(), 200));
+    ['#hDesde', '#hHasta'].forEach(sel => $(sel).addEventListener('change', cargarHistorial));
+    $('#btnProbarConector').addEventListener('click', probarConector);
+
     // Tasa BCV
     $('#btnTasa').addEventListener('click', abrirTasa);
     $('#formTasa').addEventListener('click', e => {
@@ -1930,5 +2066,5 @@
   // Sesión abierta en esta pestaña (al final, cuando todo está definido)
   sesion.removeItem('vj_admin'); // marca de la versión anterior
   const rolGuardado = sesion.getItem('vj_admin_rol');
-  if (ROLES[rolGuardado]) entrar(rolGuardado);
+  if (ROLES[rolGuardado] && claveSesion) entrar(rolGuardado);
 })();

@@ -14,7 +14,8 @@ Catálogo de productos con promociones del mes, fotos y pedidos, más un panel d
 | `tienda.css`, `admin.css`, `*.js` | Estilos y lógica. `comun.js` tiene la configuración de la tienda; `legal.js`, los datos legales. |
 | `terminos.html`, `privacidad.html`, `cookies.html` | Documentos legales que se aceptan al entrar. |
 | `*.woff2`, `html2canvas.min.js`, `xlsx.full.min.js` | Tipografías y librerías alojadas en el propio sitio; sus licencias en `OFL-*.txt` y `LICENSE-*.txt`. |
-| `consentimientos.gs` | Script opcional de Google para guardar las aceptaciones en una hoja central. |
+| `conector.gs`, `conector.js` | Conector (Google Apps Script) entre el catálogo y el panel: prepedidos, histórico de descuentos y de tasas BCV, y aceptaciones. `conector.js` lleva su URL. |
+| `consentimientos.gs` | Versión anterior del registro de aceptaciones; ya no hace falta si instalas el conector. |
 | `CUMPLIMIENTO.md` | Informe legal y técnico, con los puntos que debe revisar un abogado. |
 | `img/productos/`, `img/promociones/` | Fotos que sube el panel (se crean solas al publicar). |
 
@@ -41,15 +42,27 @@ La primera vez que alguien abre el catálogo o el panel aparece la ventana **“
 
 | Fase | Clave | Qué puede hacer | Qué NO puede tocar |
 |---|---|---|---|
-| **Inventario** | `INVENTARIO 2026` | Productos, precios, stock, códigos, categorías, descuentos, promociones (fechas, % y productos), importar Excel, restaurar respaldos. | Fotos y banners. |
-| **Visuales** | `VISUALES2026` | Fotos de productos (una por una, galería o en lote) y banners de las promociones. | Precios, stock, nombres, promociones. |
+| **Inventario** | `DIGIMARKET2026` | Productos, precios, stock, códigos, categorías, descuentos, promociones (fechas, % y productos), importar Excel, restaurar respaldos. | Fotos y banners. |
+| **Visuales** | `DIGIMARKET2026` | Fotos de productos (una por una, galería o en lote) y banners de las promociones. | Precios, stock, nombres, promociones. |
 
-- Las claves no distinguen mayúsculas ni espacios: `inventario 2026` y `INVENTARIO2026` funcionan igual.
+- **Una sola clave para todos los paneles: `DIGIMARKET2026`.** Después de escribirla eliges la fase (Inventario o Visuales). No distingue mayúsculas ni espacios.
 - El botón **Salir** cierra la fase. Cada fase ve solo sus pestañas.
 
 ### Pueden trabajar al mismo tiempo
 
 Al publicar, el panel **lee la versión más reciente de GitHub** y aplica encima **solo los campos de su fase**. Si Visuales sube fotos mientras Inventario cambia precios, ninguno pisa al otro. Cada publicación es un único commit (`[Inventario] …` o `[Visuales] …`): o se publica todo o nada.
+
+## Conector entre el catálogo y el panel administrativo
+
+El conector (`conector.gs`, un Google Apps Script con una hoja de Google) une las dos interfaces:
+
+- **Desde el catálogo**, el vendedor desbloquea con su clave la casilla **“Desc.”** que aparece junto al precio de cada producto en “Mi pedido”, pone el porcentaje (hasta su tope) y pulsa **“Registrar prepedido”**. El prepedido recibe un número (PP-000001) y queda **bloqueado**: ya no se puede cambiar nada. Se envía al conector con el vendedor, el cliente, los descuentos y la tasa BCV del día. Si el conector no responde, queda guardado en el equipo y se reenvía solo.
+- **En el panel (fase Inventario)**, la pestaña **“Historial y estadísticas”** lee esos registros: indicadores, gráficos por vendedor, por día, por producto y de la tasa BCV, y el detalle de cada descuento. **“Exportar a Excel”** descarga un libro con las hojas Descuentos, Prepedidos, Resumen por vendedor y Tasas BCV.
+- **Tasa BCV**: cada vez que se aplica una tasa en el panel, se guarda en el histórico del conector y en `tasa.json` (campo `historial`).
+
+**Instalación (una vez):** sigue los pasos al inicio de `conector.gs` y pega la URL `/exec` en `conector.js`. El conector también guarda las aceptaciones de los documentos legales, así que reemplaza a `consentimientos.gs`. La lectura del historial exige la clave `DIGIMARKET2026`; su huella está en `conector.gs` y en `admin.js` (si cambias la clave, cámbiala en ambos).
+
+**Límite a tener en cuenta:** el conector acepta registros desde cualquier navegador, porque el catálogo es público. Cada registro indica qué vendedor lo hizo: confírmalo con él antes de facturar un descuento.
 
 ## 4. Conectar con GitHub (una vez por persona)
 
