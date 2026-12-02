@@ -27,6 +27,8 @@
     visuales:   { prod: ['imagen', 'galeria'], promo: ['imagen', 'imagenMovil'], esp: [], ven: [], tasa: false, crear: false }
   };
   const sesion = VJ.almacen('sessionStorage');
+  // Al panel solo se entra desde el catálogo con la clave de acceso (NMS2026)
+  if (sesion.getItem('vj_paso_admin') !== '1') { location.replace('./?admin=1'); return; }
   const local = VJ.almacen('localStorage');
   let ROL = null;
   let saliendo = false;
@@ -1796,7 +1798,7 @@
     $('#btnPublicar').addEventListener('click', abrirPublicar);
     $('#btnSalir').addEventListener('click', () => {
       if (estadoCambios().sucio && !confirm('Tienes cambios sin publicar (quedan guardados como borrador en este equipo). ¿Salir?')) return;
-      saliendo = true; sesion.removeItem('vj_admin_rol'); sesion.removeItem('vj_admin_k'); location.reload();
+      saliendo = true; sesion.removeItem('vj_admin_rol'); sesion.removeItem('vj_admin_k'); sesion.removeItem('vj_paso_admin'); location.href = './';
     });
     // Fase Visuales: fotos por producto
     $('#ffBuscar').addEventListener('input', VJ.debounce(() => { vistaF.q = $('#ffBuscar').value; vistaF.pag = 1; renderFotos(); }, 180));

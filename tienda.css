@@ -884,3 +884,14 @@ dialog.consent::backdrop { background: rgba(4, 14, 60, .62); backdrop-filter: bl
   .caja-vendedor.llamar { animation: llamar .7s var(--ease); }
   @keyframes llamar { 20%, 60% { transform: translateX(-5px); box-shadow: 0 0 0 3px rgba(226, 0, 26, .25); } 40%, 80% { transform: translateX(5px); } }
 }
+
+/* Acceso al panel administrativo */
+.nav-acciones { display: flex; gap: 8px; align-items: center; }
+.btn-admin { padding: 0 12px; }
+.btn-admin svg { width: 22px; height: 22px; }
+.acceso-admin .campo-clave { width: 100%; height: 48px; border: 1px solid var(--linea); border-radius: 12px; padding: 0 14px; text-align: center; letter-spacing: .08em; background: #fff; margin-bottom: 6px; }
+@media (max-width: 479px) { .btn-admin { height: 42px; padding: 0 9px; } .nav-acciones { gap: 6px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .sacude { animation: llamar .5s var(--ease); }
+  .acceso-admin[open] { animation: abrirDlg .3s var(--ease); }
+}

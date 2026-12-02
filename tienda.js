@@ -1068,6 +1068,44 @@
       if (e.key === 'Enter' && e.target.matches('[data-f-min],[data-f-max]')) e.target.blur();
     });
 
+    // Paso al panel administrativo: pide la clave de acceso (NMS2026)
+    let fallosAdmin = 0, esperaAdmin = 0;
+    function abrirAccesoAdmin() {
+      const d = document.createElement('dialog'); d.className = 'consent acceso-admin';
+      d.innerHTML = `<form method="dialog" novalidate>
+        <h2>Panel administrativo</h2>
+        <p>Escribe la clave de acceso para entrar al panel administrativo.</p>
+        <label class="sr-only" for="claveAcceso">Clave de acceso</label>
+        <input type="password" id="claveAcceso" class="campo-clave" placeholder="Clave de acceso" autocomplete="off" autocapitalize="characters">
+        <div class="falta" id="errorAcceso" aria-live="polite"></div>
+        <div class="acciones-dlg"><button class="btn" value="no" formnovalidate>Cancelar</button><button class="btn btn-primario" value="si" id="entrarAdmin">Entrar</button></div></form>`;
+      document.body.appendChild(d);
+      d.addEventListener('close', () => d.remove());
+      d.querySelector('form').addEventListener('submit', async e => {
+        if (e.submitter && e.submitter.value === 'no') return;
+        e.preventDefault();
+        const err = d.querySelector('#errorAcceso'), inp = d.querySelector('#claveAcceso');
+        if (Date.now() < esperaAdmin) { err.textContent = `Demasiados intentos. Espera ${Math.ceil((esperaAdmin - Date.now()) / 1000)} segundos.`; return; }
+        const k = inp.value.toUpperCase().replace(/\s+/g, '');
+        const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(k)))].map(b => b.toString(16).padStart(2, '0')).join('');
+        if (h === TIENDA.hashClaveAcceso) {
+          try { sessionStorage.setItem('vj_paso_admin', '1'); } catch (x) {}
+          d.querySelector('#entrarAdmin').textContent = 'Entrando…';
+          location.href = 'admin.html';
+        } else {
+          if (++fallosAdmin >= 5) { fallosAdmin = 0; esperaAdmin = Date.now() + 30000; }
+          err.textContent = 'Clave incorrecta.'; inp.select();
+          d.querySelector('form').classList.remove('sacude'); void d.offsetWidth; d.querySelector('form').classList.add('sacude');
+        }
+      });
+      d.showModal(); d.querySelector('#claveAcceso').focus();
+    }
+    $('#abrirAdmin').addEventListener('click', abrirAccesoAdmin);
+    if (new URLSearchParams(location.search).get('admin') === '1') {
+      const u = new URL(location.href); u.searchParams.delete('admin'); history.replaceState(null, '', u);
+      const abrir = () => setTimeout(abrirAccesoAdmin, 150);
+      if (window.VJ_CONSENTIMIENTO && !VJ_CONSENTIMIENTO.vigente()) document.addEventListener('vj:consentimiento', abrir, { once: true }); else abrir();
+    }
     $('#abrirCarrito').addEventListener('click', () => { reconciliarPedido(); renderCarrito(); abrirHoja('#hojaCarrito'); if (leerPendientes().length) reenviarPendientes(); });
     $('#abrirFiltros').addEventListener('click', () => { renderFiltros(); abrirHoja('#hojaFiltros'); });
 

@@ -30,6 +30,8 @@
     // Clave única de los paneles (DIGIMARKET2026): también desbloquea el descuento
     // en el carrito. Solo se guarda su huella SHA-256 (mayúsculas, sin espacios).
     hashClavePanel: 'ec0545d6dd7c4fde214fcd95a61682baa4899c1c7a4d304dd74a1fbe9d4e0807',
+    // Clave para pasar del catálogo al panel administrativo (NMS2026), solo su huella
+    hashClaveAcceso: '3fc6b9b6f17b6492fbd70fa8895bcf8a5e7c112b150dda0210276534285c0c5c',
     topeClavePanel: 50, // % máximo por producto cuando se desbloquea con la clave del panel
     carpetaImgProductos: 'img/productos',
     carpetaImgPromos: 'img/promociones'

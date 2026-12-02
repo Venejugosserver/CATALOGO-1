@@ -52,6 +52,13 @@ La primera vez que alguien abre el catálogo o el panel aparece la ventana **“
 
 Al publicar, el panel **lee la versión más reciente de GitHub** y aplica encima **solo los campos de su fase**. Si Visuales sube fotos mientras Inventario cambia precios, ninguno pisa al otro. Cada publicación es un único commit (`[Inventario] …` o `[Visuales] …`): o se publica todo o nada.
 
+## Paso entre el catálogo y el panel administrativo
+
+- En el catálogo, el botón **Admin** (escudo, junto a “Mi pedido”) pide la clave de acceso **`NMS2026`** y abre el panel. Si alguien abre `admin.html` directamente, vuelve al catálogo y se le pide esa clave.
+- Dentro del panel se sigue entrando con **`DIGIMARKET2026`** y eligiendo la fase.
+- En el panel, el botón **Catálogo** vuelve al catálogo sin pedir clave. “Salir” cierra el panel y vuelve a pedir `NMS2026` la próxima vez.
+- La huella de `NMS2026` está en `comun.js` (`hashClaveAcceso`).
+
 ## Descuento del responsable en el carrito
 
 En “Mi pedido” cada producto tiene, junto al precio, la casilla **“Desc.”** y el campo **%**. Están bloqueados hasta que alguien escribe el **responsable** del descuento y una clave, y pulsa “Desbloquear”:
