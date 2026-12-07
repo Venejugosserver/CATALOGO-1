@@ -45,7 +45,7 @@
   "precio": 22.99,
   "descuento": 0,
   "stock": 1,
-  "imagen": "img/productos/3-25d6f1b40e.webp",
+  "imagen": "img/productos/3-3025f22bfe.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -62,7 +62,7 @@
   "precio": 5.85,
   "descuento": 0,
   "stock": 2,
-  "imagen": "img/productos/4-25d6f1b40e.webp",
+  "imagen": "img/productos/4-a62adf95d5.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -113,7 +113,7 @@
   "precio": 2.66,
   "descuento": 0,
   "stock": 83,
-  "imagen": "img/productos/7-3d104077de.webp",
+  "imagen": "img/productos/7-e269eb5400.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -8647,7 +8647,7 @@
   "precio": 10.69,
   "descuento": 0,
   "stock": 48,
-  "imagen": "img/productos/509-daab13ad87.webp",
+  "imagen": "img/productos/509-a036ade93f.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -11112,7 +11112,7 @@
   "precio": 2.7,
   "descuento": 0,
   "stock": 23,
-  "imagen": "",
+  "imagen": "img/productos/654-4583c59f0c.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -11129,7 +11129,7 @@
   "precio": 1.7,
   "descuento": 0,
   "stock": 203,
-  "imagen": "",
+  "imagen": "img/productos/655-e062366d9f.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -11282,7 +11282,7 @@
   "precio": 1.47,
   "descuento": 0,
   "stock": 65,
-  "imagen": "",
+  "imagen": "img/productos/664-04d534ccc8.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -11316,7 +11316,7 @@
   "precio": 3.38,
   "descuento": 0,
   "stock": 211,
-  "imagen": "",
+  "imagen": "img/productos/666-d505bca2ca.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -11350,7 +11350,7 @@
   "precio": 0.9,
   "descuento": 0,
   "stock": 5040,
-  "imagen": "",
+  "imagen": "img/productos/668-17cf44a15d.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -11367,7 +11367,7 @@
   "precio": 0.9,
   "descuento": 0,
   "stock": 8535,
-  "imagen": "",
+  "imagen": "img/productos/669-2fa498758d.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -11741,7 +11741,7 @@
   "precio": 7.53,
   "descuento": 0,
   "stock": 19,
-  "imagen": "",
+  "imagen": "img/productos/691-f1063b8d94.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
