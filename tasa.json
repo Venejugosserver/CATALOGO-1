@@ -1,0 +1,13 @@
+{
+ "tasa": 936.9604,
+ "fecha": "2026-12-08",
+ "actualizado": "2026-12-08T15:20:56.361Z",
+ "fuente": "DolarApi (oficial BCV)",
+ "historial": [
+  {
+   "fecha": "2026-12-08",
+   "tasa": 936.9604,
+   "fuente": "DolarApi (oficial BCV)"
+  }
+ ]
+}
