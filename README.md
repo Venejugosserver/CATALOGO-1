@@ -1,6 +1,6 @@
 # Digimarket · Catálogo Venejugos en GitHub Pages
 
-Catálogo de productos con promociones del mes, fotos y pedidos, más un panel de administración con **dos fases de trabajo**. Todo funciona en GitHub Pages, sin servidor.
+Catálogo de productos con promociones del mes, fotos y pedidos, más un panel de administración con **dos fases de trabajo**. El catálogo se publica en GitHub Pages. El registro de órdenes utiliza un conector privado en Google Apps Script.
 
 | Archivo / carpeta | Para qué sirve |
 |---|---|
@@ -15,6 +15,7 @@ Catálogo de productos con promociones del mes, fotos y pedidos, más un panel d
 | `terminos.html`, `privacidad.html`, `cookies.html` | Documentos legales que se aceptan al entrar. |
 | `*.woff2`, `html2canvas.min.js`, `xlsx.full.min.js` | Tipografías y librerías alojadas en el propio sitio; sus licencias en `OFL-*.txt` y `LICENSE-*.txt`. |
 | `conector.gs`, `conector.js` | Conector (Google Apps Script) entre el catálogo y el panel: prepedidos, histórico de descuentos y de tasas BCV, y aceptaciones. `conector.js` lleva su URL. |
+| `pedidos-vendedores.html`, `pedidos-servidor/` | Panel de pedidos y módulos privados del conector. |
 | `consentimientos.gs` | Versión anterior del registro de aceptaciones; ya no hace falta si instalas el conector. |
 | `CUMPLIMIENTO.md` | Informe legal y técnico, con los puntos que debe revisar un abogado. |
 | `img/productos/`, `img/promociones/` | Fotos que sube el panel (se crean solas al publicar). |
@@ -74,17 +75,13 @@ Al tocar la casilla bloqueada, el carrito lleva al campo de la clave. El respons
 
 Cada precio muestra su equivalente en bolívares con la tasa BCV que publica el panel (botón “Tasa BCV”). Si el panel aún no publicó la tasa de hoy, el catálogo consulta la tasa oficial en vivo (DolarApi o PyDolarVe) y la indica como “consulta automática”.
 
-## Conector entre el catálogo y el panel administrativo
+## Pedidos vendedores y maestro de clientes
 
-El conector (`conector.gs`, un Google Apps Script con una hoja de Google) une las dos interfaces:
+El catálogo registra las órdenes por documento y código del cliente. Toma la zona y el vendedor de la factura de la columna **ASESOR ACTUAL** del maestro. El panel **Pedidos vendedores** muestra las órdenes por fecha. Cada asesor tiene acceso a las suyas. Administración puede consultar todo el historial, revisar cambios, editar y anular.
 
-- **Desde el catálogo**, el vendedor desbloquea con su clave la casilla **“Desc.”** que aparece junto al precio de cada producto en “Mi pedido”, pone el porcentaje (hasta su tope) y pulsa **“Registrar prepedido”**. El prepedido recibe un número (PP-000001) y queda **bloqueado**: ya no se puede cambiar nada. Se envía al conector con el vendedor, el cliente, los descuentos y la tasa BCV del día. Si el conector no responde, queda guardado en el equipo y se reenvía solo.
-- **En el panel (fase Inventario)**, la pestaña **“Historial y estadísticas”** lee esos registros: indicadores, gráficos por vendedor, por día, por producto y de la tasa BCV, y el detalle de cada descuento. **“Exportar a Excel”** descarga un libro con las hojas Descuentos, Prepedidos, Resumen por vendedor y Tasas BCV.
-- **Tasa BCV**: cada vez que se aplica una tasa en el panel, se guarda en el histórico del conector y en `tasa.json` (campo `historial`).
+El maestro se carga desde **Inventario → Maestro de clientes**. El archivo original se lee en el navegador y únicamente se transmiten el RIF, código, cliente, zona y asesor. El servidor cifra los perfiles y los pedidos antes de guardarlos. Los comprobantes que el usuario exporta contienen los datos visibles de la orden.
 
-**Instalación (una vez):** sigue los pasos al inicio de `conector.gs` y pega la URL `/exec` en `conector.js`. El conector también guarda las aceptaciones de los documentos legales, así que reemplaza a `consentimientos.gs`. La lectura del historial exige la clave del panel, `NMS2026`; su huella está en `conector.gs`, `admin.js` y `comun.js` (si cambias la clave, cámbiala en los tres).
-
-**Límite a tener en cuenta:** el conector acepta registros desde cualquier navegador, porque el catálogo es público. Cada registro indica qué vendedor lo hizo: confírmalo con él antes de facturar un descuento.
+**Instalación y recuperación del histórico:** [Configurar el conector privado](pedidos-servidor/INSTALACION.md).
 
 ## 4. Conectar con GitHub (una vez por persona)
 

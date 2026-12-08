@@ -19,7 +19,7 @@
   const HASH_ACCESO = '3fc6b9b6f17b6492fbd70fa8895bcf8a5e7c112b150dda0210276534285c0c5c';
   const claveValida = h => h === HASH_ACCESO;
   const ROLES = {
-    inventario: { nombre: 'Inventario', tabs: ['productos', 'promociones', 'especiales', 'vendedores', 'historial', 'importar', 'conexion'] },
+    inventario: { nombre: 'Inventario', tabs: ['productos', 'promociones', 'especiales', 'vendedores', 'maestro', 'historial', 'importar', 'conexion'] },
     visuales:   { nombre: 'Visuales', tabs: ['fotos', 'imagenes', 'banners', 'conexion'] }
   };
   // Campos que cada rol puede modificar. Al publicar, SOLO estos campos se
@@ -812,12 +812,13 @@
   async function cargarHistorial() {
     const est = $('#histEstado');
     if (!VJ.urlConector()) {
-      est.innerHTML = '<span class="alerta-txt">El conector no está configurado.</span> Instálalo con las instrucciones de <code>conector.gs</code> y pega su URL en <code>conector.js</code>. Mientras tanto, los prepedidos quedan guardados en el equipo de cada vendedor y se enviarán solos cuando exista.';
+      est.innerHTML = '<span class="alerta-txt">El conector no está configurado.</span> Instálalo con las instrucciones de <code>conector.gs</code> y pega su URL en <code>conector.js</code>.';
       return;
     }
+    if (!$('#hPrivado').value.trim()) { est.textContent='Introduce el acceso privado de administración y pulsa Actualizar.'; return; }
     hist.cargando = true; est.textContent = 'Cargando historial…'; $('#btnHistCargar').disabled = true;
     try {
-      const d = await VJ.conector('historial', { clave: claveSesion, desde: $('#hDesde').value, hasta: $('#hHasta').value }, 45000);
+      const d = await VJ.conector('historial', { clave: $('#hPrivado').value.trim(), desde: $('#hDesde').value, hasta: $('#hHasta').value }, 45000);
       Object.assign(hist, { prepedidos: d.prepedidos || [], descuentos: d.descuentos || [], tasas: d.tasas || [], cargado: true });
       const vend = [...new Set(hist.prepedidos.map(p => p.vendedor).filter(Boolean))].sort();
       const sel = $('#hVendedor'), actual = sel.value;
