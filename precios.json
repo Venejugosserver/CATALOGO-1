@@ -1184,7 +1184,7 @@
   "precio": 1.21,
   "descuento": 0,
   "stock": 70,
-  "imagen": "",
+  "imagen": "img/productos/70-b8e68b1273.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -1201,7 +1201,7 @@
   "precio": 0.84,
   "descuento": 0,
   "stock": 100,
-  "imagen": "",
+  "imagen": "img/productos/71-56190240ed.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
@@ -3700,7 +3700,7 @@
   "precio": 1.91,
   "descuento": 0,
   "stock": 67,
-  "imagen": "",
+  "imagen": "img/productos/218-b3325aaacb.webp",
   "galeria": [],
   "descripcion": "",
   "destacado": false
