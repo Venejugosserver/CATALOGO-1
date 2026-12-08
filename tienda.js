@@ -116,6 +116,7 @@
       if (terms.length) { const t = textoBusq.get(p.id); for (const w of terms) if (!t.includes(w)) return false; }
       if (excluir !== 'cat' && estado.cat && p.categoria !== estado.cat) return false;
       if (excluir !== 'marca' && estado.marcas.size && !estado.marcas.has(p.marca)) return false;
+      if (p.precio <= 0 && (!isNaN(min) || !isNaN(max) || estado.desc || estado.ofertas)) return false;
       if (!isNaN(min) && pr.final < min) return false;
       if (!isNaN(max) && pr.final > max) return false;
       if (estado.desc && pr.descuento < Math.max(estado.desc, 0.1)) return false;
@@ -175,31 +176,40 @@
     const { entero, decimales } = dineroPartes(valor);
     return `<div class="precio" aria-label="${dinero(valor)}"><span class="simbolo">$</span><span class="entero">${entero}</span><span class="decimales">${decimales}</span></div>`;
   }
+  const precioPendienteHTML = '<strong class="precio">Precio pendiente</strong>';
+  const sePuedePedir = p => p.stock > 0 && p.precio > 0;
+
+  function controlesCompra(p, detalle = false) {
+    const agregarTexto = detalle ? 'Agregar al pedido' : 'Agregar';
+    if (!sePuedePedir(p)) {
+      return `<button class="btn-agregar" data-accion="agregar" disabled>${p.stock > 0 ? agregarTexto : 'Agotado'}</button>`;
+    }
+    return `<div class="cantidad">
+      <button type="button" data-accion="menos" aria-label="Restar uno">−</button>
+      <input type="number" inputmode="numeric" min="1" max="${p.stock}" value="1" aria-label="Cantidad de ${esc(p.producto)}">
+      <button type="button" data-accion="mas" aria-label="Sumar uno">+</button>
+    </div>
+    <button class="btn-agregar" data-accion="agregar">${agregarTexto}</button>`;
+  }
+
   function tarjetaHTML(p, i = 0) {
     const pr = precios.get(p.id);
     const st = VJ.estadoStock(p.stock);
     const enCarrito = pedido.items[p.id] ? pedido.items[p.id].q : 0;
-    return `<article style="--i:${Math.min(i, 23)}" class="tarjeta${pr.descuento ? ' con-descuento' : ''}${p.stock <= 0 ? ' agotado' : ''}" data-id="${p.id}">
+    return `<article style="--i:${Math.min(i, 23)}" class="tarjeta${p.precio > 0 && pr.descuento ? ' con-descuento' : ''}${p.stock <= 0 ? ' agotado' : ''}" data-id="${p.id}">
       <button class="foto" data-accion="ver" aria-label="Ver detalle de ${esc(p.producto)}">
-        ${pr.descuento ? `<span class="insignia-desc">-${pr.descuento}%</span>` : ''}
+        ${p.precio > 0 && pr.descuento ? `<span class="insignia-desc">-${pr.descuento}%</span>` : ''}
         ${p.destacado ? '<span class="insignia-dest">Destacado</span>' : ''}
         ${imagenHTML(p, p.imagen)}
       </button>
       <div class="cuerpo">
         <button class="nombre" data-accion="ver">${esc(p.producto)}</button>
         <div class="meta"><span>${esc(p.marca)}</span>${p.unidad ? `<span class="unidad">${esc(VJ.nombreUnidad(p.unidad))}</span>` : ''}${p.codigo ? `<span class="codigo">Cód. ${esc(p.codigo)}</span>` : ''}</div>
-        ${precioHTML(pr.final)}
-        ${tasa ? `<div class="bs">${enBs(pr.final)}</div>` : ''}
-        ${pr.descuento ? `<div class="antes">Antes <s>${dinero(pr.base)}</s><span class="sep"> · </span><span class="ahorro">Ahorras ${dinero(pr.ahorro)}</span></div>` : ''}
+        ${p.precio > 0 ? `${precioHTML(pr.final)}
+          ${tasa ? `<div class="bs">${enBs(pr.final)}</div>` : ''}
+          ${pr.descuento ? `<div class="antes">Antes <s>${dinero(pr.base)}</s><span class="sep"> · </span><span class="ahorro">Ahorras ${dinero(pr.ahorro)}</span></div>` : ''}` : precioPendienteHTML}
         <div class="stock ${st.clase}">${st.texto}${enCarrito ? ` · ${enCarrito} en tu pedido` : ''}</div>
-        <div class="acciones">
-          <div class="cantidad">
-            <button type="button" data-accion="menos" aria-label="Restar uno">−</button>
-            <input type="number" inputmode="numeric" min="1" max="${Math.max(1, p.stock)}" value="1" aria-label="Cantidad de ${esc(p.producto)}">
-            <button type="button" data-accion="mas" aria-label="Sumar uno">+</button>
-          </div>
-          <button class="btn-agregar" data-accion="agregar" ${p.stock <= 0 ? 'disabled' : ''}>${p.stock <= 0 ? 'Agotado' : 'Agregar'}</button>
-        </div>
+        <div class="acciones">${controlesCompra(p)}</div>
       </div>
     </article>`;
   }
@@ -282,7 +292,7 @@
   function especialesVisibles() {
     return VJ.promosActivas(VJ.especialesComoPromos(especiales))
       .map(e => ({ e, p: porId.get(e.productos[0]) }))
-      .filter(x => x.p && x.p.stock > 0 && precios.get(x.p.id).descuento > 0);
+      .filter(x => x.p && sePuedePedir(x.p) && precios.get(x.p.id).descuento > 0);
   }
   function renderEspeciales() {
     const sec = $('#seccionEspeciales');
@@ -349,10 +359,10 @@
   function renderOfertas() {
     const sec = $('#seccionOfertas');
     if (hayFiltros()) { sec.hidden = true; return; }
-    let lista = productos.filter(p => precios.get(p.id).descuento > 0 && p.stock > 0)
+    let lista = productos.filter(p => precios.get(p.id).descuento > 0 && sePuedePedir(p))
       .sort((a, b) => precios.get(b.id).descuento - precios.get(a.id).descuento).slice(0, 24);
     let titulo = 'Ofertas del mes';
-    if (!lista.length) { lista = productos.filter(p => p.destacado && p.stock > 0).slice(0, 24); titulo = 'Destacados'; }
+    if (!lista.length) { lista = productos.filter(p => p.destacado && sePuedePedir(p)).slice(0, 24); titulo = 'Destacados'; }
     if (!lista.length) { sec.hidden = true; return; }
     sec.hidden = false;
     $('#tituloOfertas').textContent = titulo;
@@ -490,28 +500,22 @@
     $('#contenidoDetalle').innerHTML = `
       <div class="detalle tarjeta-detalle" data-id="${p.id}">
         <div>
-          <div class="galeria-principal">${pr.descuento ? `<span class="insignia-desc">-${pr.descuento}%</span>` : ''}<span id="fotoGrande">${fotos.length ? imagenHTML(p, fotos[0], p.producto, true) : marcadorSVG(p)}</span></div>
+          <div class="galeria-principal">${p.precio > 0 && pr.descuento ? `<span class="insignia-desc">-${pr.descuento}%</span>` : ''}<span id="fotoGrande">${fotos.length ? imagenHTML(p, fotos[0], p.producto, true) : marcadorSVG(p)}</span></div>
           ${fotos.length > 1 ? `<div class="miniaturas">${fotos.map((f, i) => `<button data-foto="${esc(f)}" aria-current="${i === 0}" aria-label="Foto ${i + 1}"><img src="${esc(f)}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}
         </div>
         <div>
           <div class="meta" style="margin-bottom:6px"><span>${esc(p.marca)}</span><span>·</span><span>${esc(nombreCategoria(p.categoria))}</span></div>
           <h3>${esc(p.producto)}</h3>
-          <div style="margin-top:12px" class="${pr.descuento ? 'con-descuento' : ''}">
+          <div style="margin-top:12px" class="${p.precio > 0 && pr.descuento ? 'con-descuento' : ''}">
+            ${p.precio > 0 ? `
             ${pr.descuento ? `<div style="color:var(--rojo-700);font-weight:800;font-size:15px">-${pr.descuento}% de descuento</div>` : ''}
             <div style="${pr.descuento ? 'color:var(--rojo-700)' : ''}">${precioHTML(pr.final)}</div>
             ${tasa ? `<div class="bs bs-grande">${enBs(pr.final)}<small> · tasa BCV ${esc(fechaTasa())}</small></div>` : ''}
             ${pr.descuento ? `<div class="antes">Precio regular <s>${dinero(pr.base)}</s> · <span class="ahorro">Ahorras ${dinero(pr.ahorro)}</span></div>` : ''}
-            ${promoTxt}
+            ${promoTxt}` : precioPendienteHTML}
           </div>
           <div class="stock ${st.clase}" style="margin-top:10px;font-size:14px">${st.texto}${p.stock > 0 ? ` · ${p.stock.toLocaleString('es-VE')} unidades` : ''}</div>
-          <div class="acciones" style="margin-top:14px">
-            <div class="cantidad">
-              <button type="button" data-accion="menos" aria-label="Restar uno">−</button>
-              <input type="number" inputmode="numeric" min="1" max="${Math.max(1, p.stock)}" value="1" aria-label="Cantidad">
-              <button type="button" data-accion="mas" aria-label="Sumar uno">+</button>
-            </div>
-            <button class="btn-agregar" data-accion="agregar" ${p.stock <= 0 ? 'disabled' : ''}>${p.stock <= 0 ? 'Agotado' : 'Agregar al pedido'}</button>
-          </div>
+          <div class="acciones" style="margin-top:14px">${controlesCompra(p, true)}</div>
           <dl class="ficha">
             ${p.codigo ? `<dt>Código</dt><dd>${esc(p.codigo)}</dd>` : ''}
             <dt>Marca</dt><dd>${esc(p.marca || '—')}</dd>
@@ -549,7 +553,6 @@
   // Compara cada línea guardada con el inventario actual: si el ID ya no
   // corresponde al mismo producto (firma distinta) se elimina en vez de cruzarlo.
   function reconciliarPedido() {
-    avisosPedido = [];
     if (pedido.registro) return; // un prepedido registrado queda congelado tal como se registró
     for (const [idTxt, it] of Object.entries(pedido.items)) {
       const p = porId.get(Number(idTxt));
@@ -558,6 +561,10 @@
         delete pedido.items[idTxt]; continue;
       }
       if (p.stock <= 0) { avisosPedido.push(`“${p.producto}” se agotó y se quitó del pedido.`); delete pedido.items[idTxt]; continue; }
+      if (p.precio <= 0) {
+        avisosPedido.push(`“${p.producto}” tiene precio pendiente y se quitó del pedido.`);
+        delete pedido.items[idTxt]; continue;
+      }
       if (it.q > p.stock) { avisosPedido.push(`Solo quedan ${p.stock} de “${p.producto}”; ajustamos la cantidad.`); it.q = p.stock; }
       const actual = precios.get(p.id).finalC;
       if (it.precioC != null && it.precioC !== actual) avisosPedido.push(`El precio de “${p.producto}” cambió a ${dinero(actual / 100)}.`);
@@ -579,7 +586,7 @@
     } else pedido.vendedor = null;
     guardarPedido();
   }
-  const lineasPedido = () => Object.entries(pedido.items).map(([id, it]) => ({ p: porId.get(Number(id)), q: it.q, it })).filter(l => l.p);
+  const lineasPedido = () => Object.entries(pedido.items).map(([id, it]) => ({ p: porId.get(Number(id)), q: it.q, it })).filter(l => l.p && sePuedePedir(l.p));
   // Precio de una línea: precio del catálogo y, encima, el descuento de vendedor si está activo
   function precioLinea(p, it) {
     const pr = precios.get(p.id);
@@ -600,12 +607,12 @@
       pedidoPct: pct, pedido: pedC / 100, descTotal: (baseC - totalC) / 100, descTotalPct: baseC ? Math.round((baseC - totalC) / baseC * 1000) / 10 : 0 };
   }
   function actualizarContador(saltar) {
-    const c = $('#contadorCarrito'); const n = totales().unidades;
+    const c = $('#contadorCarrito'); const n = pedido.registro ? pedido.registro.totales.unidades : totales().unidades;
     c.hidden = !n; c.textContent = n > 999 ? '999+' : n;
     if (saltar && !reducirMov.matches) { c.classList.remove('salto'); void c.offsetWidth; c.classList.add('salto'); }
   }
   function agregar(id, q) {
-    const p = porId.get(id); if (!p || p.stock <= 0) return false;
+    const p = porId.get(id); if (!p || !sePuedePedir(p)) return false;
     if (pedido.registro) { aviso('Hay un prepedido registrado y bloqueado. Ábrelo en “Mi pedido” y pulsa “Nuevo pedido” para empezar otro.', 4200); return false; }
     const it = pedido.items[id] || { q: 0 };
     const nuevo = Math.min(p.stock, it.q + q);
@@ -917,6 +924,7 @@
   }
   function cerrarHojas() {
     const detalleAbierto = $('#hojaDetalle').classList.contains('abierta');
+    if ($('#hojaCarrito').classList.contains('abierta')) avisosPedido = [];
     document.querySelectorAll('.hoja.abierta').forEach(h => h.classList.remove('abierta'));
     $('#velo').classList.remove('abierto');
     document.body.style.overflow = '';
