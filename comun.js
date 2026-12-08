@@ -11,6 +11,7 @@
     nombre: 'Digimarket',
     slogan: 'Tu comida en la puerta de tu casa',
     moneda: 'USD',
+    avisoDocumento: 'El documento del cliente debe ser el mismo de tu perfil asociado. En caso de no tener código, créalo primero con el vendedor de tu zona.',
     // Número de WhatsApp para recibir pedidos, solo dígitos con código de país
     // (ej. '584141234567'). Déjalo vacío para ocultar el botón.
     whatsapp: '',

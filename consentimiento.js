@@ -160,7 +160,9 @@
     if (!(await confirmarRetiro())) return;
     const r = registro('retiro', { metodo: 'Enlace "Retirar mi consentimiento" del pie de página.' });
     ls.removeItem(C_VIGENTE);
-    ls.removeItem('vj_pedido_v2');
+    ls.removeItem('vj_pedido_v2'); ls.removeItem('vj_prepedidos_pendientes');
+    if (window.PVLocal) await PVLocal.borrar().catch(()=>{});
+    ls.setItem('vj_pedido_revision', uuid());
     await Promise.race([anotar(r), new Promise((ok) => setTimeout(ok, 2500))]);
     location.reload();
   }

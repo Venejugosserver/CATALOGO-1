@@ -6,26 +6,12 @@
  *   - Tasas BCV: cada tasa que se actualiza desde el panel administrativo.
  *   - Aceptaciones de Términos y Privacidad (reemplaza a consentimientos.gs).
  *
- * INSTALACIÓN (10 minutos, una sola vez):
- * 1. Crea una hoja de Google llamada "Digimarket - Conector" con la cuenta de la empresa.
- * 2. En la hoja: Extensiones > Apps Script. Borra lo que haya y pega este archivo completo.
- * 3. Guarda (icono de disquete). Implementar > Nueva implementación > Tipo: Aplicación web.
- *      Descripción: Conector Digimarket
- *      Ejecutar como: Yo (la cuenta de la empresa)
- *      Quién tiene acceso: Cualquier usuario
- *    Autoriza los permisos que pide Google.
- * 4. Copia la URL que termina en /exec y pégala en el archivo conector.js del repositorio.
- * 5. Comparte la hoja solo con las personas autorizadas (ver Política de privacidad).
- *
- * Si cambias este código: Implementar > Administrar implementaciones > Editar > Versión: Nueva.
- * Así la URL /exec no cambia.
- *
- * La lectura del historial exige la clave del panel administrativo (NMS2026). Aquí solo
- * se guardan sus huellas SHA-256 (en mayúsculas y sin espacios), en CLAVE_HASHES (ver README).
+ * Instalar Conector, Pedidos y Cifrado según pedidos-servidor/INSTALACION.md.
+ * El historial privado exige PV_ADMIN. La clave antigua solo se usa para la tasa.
  */
 
 const CLAVE_HASHES = ['3fc6b9b6f17b6492fbd70fa8895bcf8a5e7c112b150dda0210276534285c0c5c']; // NMS2026, la clave del panel administrativo
-const VERSION = '1.2';
+const VERSION = '2.0';
 
 const HOJAS = {
   Prepedidos: ['numero', 'recibido_servidor', 'registrado_en', 'vendedor_id', 'vendedor', 'cliente', 'telefono', 'direccion', 'nota',
@@ -51,56 +37,18 @@ function doPost(e) {
     if (!datos || typeof datos !== 'object') return respuesta({ ok: false, error: 'solicitud no válida' });
     // Compatibilidad con el registro de aceptaciones
     if (!datos.accion && ['aceptacion', 'retiro'].includes(datos.tipo)) datos.accion = 'consentimiento';
+    if (String(datos.accion).startsWith('pv.')) return respuesta(pvAccion(datos));
     switch (datos.accion) {
       case 'ping': return respuesta({ ok: true, version: VERSION });
-      case 'registrar': return respuesta(registrarPrepedido(datos.pedido));
+      case 'registrar': return respuesta({ ok: false, error: 'Actualiza el catálogo y vincula el pedido al documento del cliente.' });
       case 'consentimiento': return respuesta(guardarConsentimiento(datos));
       case 'tasa': exigirClave(datos.clave); return respuesta(guardarTasa(datos.tasa));
-      case 'historial': exigirClave(datos.clave); return respuesta(leerHistorial(datos.desde, datos.hasta));
+      case 'historial': pvSesion(datos.clave, true); return respuesta(leerHistorial(datos.desde, datos.hasta));
       case 'verificar': exigirClave(datos.clave); return respuesta({ ok: true });
       default: return respuesta({ ok: false, error: 'acción desconocida' });
     }
   } catch (err) {
     return respuesta({ ok: false, error: String(err && err.message || err) });
-  }
-}
-
-/* ---------------- Prepedidos y descuentos ---------------- */
-function registrarPrepedido(p) {
-  if (!p || typeof p !== 'object' || !p.id || !Array.isArray(p.lineas) || !p.lineas.length) return { ok: false, error: 'prepedido no válido' };
-  if (p.lineas.length > 300) return { ok: false, error: 'demasiadas líneas' };
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  try {
-    const hoja = obtenerHoja('Prepedidos');
-    const existente = buscarPorId(hoja, String(p.id));
-    if (existente) return { ok: true, numero: existente, duplicado: true };
-    const props = PropertiesService.getScriptProperties();
-    const n = Number(props.getProperty('consecutivo') || '0') + 1;
-    props.setProperty('consecutivo', String(n));
-    const numero = 'PP-' + ('00000' + n).slice(-6);
-    const ahora = new Date();
-    const v = p.vendedor || {}, c = p.cliente || {}, t = p.totales || {}, tasa = p.tasa || {};
-    const num = x => { const r = Number(x); return isFinite(r) ? Math.round(r * 100) / 100 : 0; };
-    const txt = (x, max) => String(x == null ? '' : x).slice(0, max || 200);
-    hoja.appendRow([numero, ahora, txt(p.registrado_en, 40), txt(v.id, 40), txt(v.nombre, 60), txt(c.nombre, 80), txt(c.telefono, 30),
-      txt(c.direccion, 200), txt(c.nota, 300), num(t.unidades), num(t.base), num(t.ahorro), num(t.vendedor), num(t.pedidoPct), num(t.pedido),
-      num(t.descTotal), num(t.descTotalPct), num(t.final),
-      Number(tasa.tasa) || '', txt(tasa.fecha, 12), tasa.tasa ? num(t.final * tasa.tasa) : '', tasa.tasa ? num(num(t.descTotal) * tasa.tasa) : '',
-      JSON.stringify(p.lineas).slice(0, 45000), txt(p.dispositivo, 40), txt(p.id, 60)]);
-    const desc = obtenerHoja('Descuentos');
-    const filas = p.lineas.filter(l => Number(l.dv) > 0).map(l => {
-      const unit = num(l.precioCatalogo) - num(l.precioFinal);
-      const total = num(unit * num(l.q));
-      return [numero, ahora, txt(p.registrado_en, 40), txt(v.id, 40), txt(v.nombre, 60), txt(c.nombre, 80), Number(l.id) || '', txt(l.codigo, 30),
-        txt(l.producto, 120), txt(l.marca, 60), num(l.q), num(l.precioCatalogo), num(l.dv), num(l.precioFinal), num(unit), total,
-        num(l.totalLinea), Number(tasa.tasa) || '', tasa.tasa ? num(total * tasa.tasa) : '', tasa.tasa ? num(num(l.totalLinea) * tasa.tasa) : '',
-        txt(p.id, 60) + ':' + (Number(l.id) || '')];
-    });
-    if (filas.length) desc.getRange(desc.getLastRow() + 1, 1, filas.length, filas[0].length).setValues(filas);
-    return { ok: true, numero: numero, recibido: ahora.toISOString() };
-  } finally {
-    lock.releaseLock();
   }
 }
 
@@ -129,7 +77,7 @@ function leerHistorial(desde, hasta) {
       .map(r => { const o = {}; cols.forEach((c, i) => { o[c] = r[i] instanceof Date ? r[i].toISOString() : r[i]; }); return o; });
   };
   const prepedidos = leer('Prepedidos', 'recibido_servidor').map(o => { delete o.lineas_json; return o; });
-  return { ok: true, prepedidos: prepedidos, descuentos: leer('Descuentos', 'recibido_servidor'), tasas: leer('Tasas', 'fecha') };
+  return pvEstadisticas(desde,hasta,prepedidos,leer('Descuentos','recibido_servidor'),leer('Tasas','fecha'));
 }
 
 /* ---------------- Aceptaciones ---------------- */
@@ -149,7 +97,7 @@ function exigirClave(clave) {
   if (CLAVE_HASHES.indexOf(hex) < 0) throw new Error('clave incorrecta');
 }
 function obtenerHoja(nombre) {
-  const libro = SpreadsheetApp.getActiveSpreadsheet();
+  const libro = pvLibro();
   let hoja = libro.getSheetByName(nombre);
   if (!hoja) {
     hoja = libro.insertSheet(nombre);

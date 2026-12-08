@@ -1,0 +1,125 @@
+body {
+  background: var(--fondo, #f4f6fa);
+  color: var(--tinta);
+  padding-bottom: 3rem;
+}
+.pv-ancho {
+  width: min(1060px, calc(100% - 2rem));
+  margin: auto;
+}
+.pv-cab {
+  background: var(--azul-900, #102a57);
+  margin-bottom: 2rem;
+}
+.pv-cab .pv-ancho,
+.pv-linea,
+.pv-nav,
+.pv-filtros {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.pv-cab .pv-ancho,
+.pv-linea {
+  justify-content: space-between;
+  padding: 0.6rem 0;
+}
+.pv-cab a {
+  color: white;
+}
+.pv-cab img {
+  display: block;
+  background: white;
+  border-radius: 5px;
+}
+h1,
+h2 {
+  font-family: var(--fuente-display);
+  margin: 0 0 1rem;
+}
+.pv-caja {
+  background: white;
+  border: 1px solid var(--linea);
+  padding: clamp(1rem, 3vw, 2rem);
+  border-radius: 16px;
+  margin: 0.8rem 0;
+}
+#accesoPV {
+  max-width: 520px;
+}
+.pv-nav {
+  margin: 1rem 0;
+}
+.pv-nav [aria-current='page'] {
+  background: var(--azul);
+  color: white;
+}
+.pv-filtros {
+  align-items: end;
+}
+.pv-filtros .campo {
+  margin: 0;
+  flex: 1 1 150px;
+}
+.pv-tabla {
+  overflow: auto;
+  margin: 1rem 0;
+}
+.pv-tabla table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.pv-tabla th,
+.pv-tabla td {
+  text-align: left;
+  border-bottom: 1px solid var(--linea);
+  padding: 0.6rem;
+}
+.pv-tabla input {
+  width: 5rem;
+  padding: 0.4rem;
+}
+.pv-caja .btn {
+  margin: 0.2rem 0;
+}
+#mensajePV {
+  white-space: pre-wrap;
+  color: var(--azul-900);
+  font-weight: 600;
+}
+.pv-datos {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.3rem 1rem;
+}
+.pv-datos dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#detallePV,
+#editorPV {
+  overflow-wrap: anywhere;
+}
+.pv-anular {
+  color: var(--rojo-700);
+}
+@media print {
+  body {
+    background: white;
+  }
+  .pv-cab,
+  main > h1,
+  #mensajePV,
+  #trabajoPV > :not(#detallePV),
+  #detallePV button {
+    display: none !important;
+  }
+  #detallePV {
+    border: 0;
+    padding: 0;
+  }
+  .pv-tabla {
+    overflow: visible;
+  }
+}
