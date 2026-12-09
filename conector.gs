@@ -11,7 +11,7 @@
  */
 
 const CLAVE_HASHES = ['3fc6b9b6f17b6492fbd70fa8895bcf8a5e7c112b150dda0210276534285c0c5c']; // NMS2026, la clave del panel administrativo
-const VERSION = '2.0';
+const VERSION = '2.1';
 
 const HOJAS = {
   Prepedidos: ['numero', 'recibido_servidor', 'registrado_en', 'vendedor_id', 'vendedor', 'cliente', 'telefono', 'direccion', 'nota',

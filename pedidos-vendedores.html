@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; base-uri 'self'; object-src 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.github.com https://script.google.com https://script.googleusercontent.com; base-uri 'self'; object-src 'none'; form-action 'self'">
 <title>Pedidos vendedores · Digimarket</title>
-<link rel="icon" href="favicon.png"><link rel="stylesheet" href="tienda.css?v=20261209"><link rel="stylesheet" href="pedidos-vendedores.css?v=20261209">
+<link rel="icon" href="favicon.png"><link rel="stylesheet" href="tienda.css?v=20261209"><link rel="stylesheet" href="pedidos-vendedores.css?v=20261209inv">
 </head>
 <body>
 <header class="pv-cab"><div class="pv-ancho"><a href="./"><img src="logo.webp" alt="Venejugos" width="92"></a><a href="./">Volver al catálogo</a></div></header>
@@ -20,9 +20,16 @@
     <nav class="pv-nav" aria-label="Paneles de pedidos"><button class="btn" id="verListado" aria-current="page">Órdenes por fecha</button><button class="btn" id="verGestion" hidden>Modificar o anular</button></nav>
     <section id="listadoPV" class="pv-caja"><h2>Órdenes por fecha</h2>
       <form id="filtrosPV" class="pv-filtros"><label class="campo"><span>Desde</span><input type="date" id="desdePV"></label><label class="campo"><span>Hasta</span><input type="date" id="hastaPV"></label>
+      <label class="campo"><span>Buscar pedido</span><input type="search" id="buscarPV" placeholder="Factura, orden, cliente, RIF, código o zona" maxlength="150"></label>
+      <label class="campo"><span>Día de visita</span><select id="visitaPV"><option value="">Todos los días</option><option>Lunes</option><option>Martes</option><option>Miércoles</option><option>Jueves</option><option>Viernes</option><option>Sábado</option><option>Domingo</option><option>Sin asignar</option></select></label>
       <label class="campo" id="filtroAsesor" hidden><span>Asesor actual</span><input id="asesorPV" placeholder="Nombre del maestro"></label>
-      <label class="campo" id="identificacionPV" hidden><span>Acceso privado del vendedor o de administración</span><input id="credencialPV" type="password" autocomplete="current-password" disabled required></label>
+      <label class="campo" id="identificacionPV" hidden><span>Acceso privado de vendedor, inventario o administración</span><input id="credencialPV" type="password" autocomplete="current-password" disabled required></label>
       <button class="btn btn-azul" type="submit">Consultar</button></form>
+      <nav id="estadosPV" class="pv-nav" aria-label="Estado del pedido" hidden>
+        <button class="btn" data-estado="" aria-pressed="true">Todos</button><button class="btn" data-estado="pendiente" aria-pressed="false">Por confirmar</button><button class="btn" data-estado="confirmado" aria-pressed="false">Confirmados</button><button class="btn" data-estado="anulada" aria-pressed="false">Anulados</button>
+      </nav>
+      <section id="totalesPV" aria-label="Totales diarios"></section>
+      <label class="campo" id="accesoGithubPV" hidden><span>Token de GitHub para guardar el control de inventario</span><input type="password" autocomplete="off" id="githubPV" placeholder="Token con permiso de escritura en el repositorio"></label>
       <div id="tablaPV"></div><div class="pv-linea" id="paginacionPV" hidden><button class="btn" id="prevPV">Anterior</button><span id="paginaPV"></span><button class="btn" id="nextPV">Siguiente</button></div>
     </section>
     <section id="gestionPV" class="pv-caja" hidden><h2>Modificar o anular una orden</h2>
@@ -32,5 +39,5 @@
     <section id="detallePV" class="pv-caja" hidden aria-label="Detalle de la orden"></section>
   </section>
 </main>
-<script src="conector.js?v=20261209"></script><script src="comun.js?v=20261209"></script><script src="pedidos-vendedores.js?v=20261209"></script>
+<script src="conector.js?v=20261209"></script><script src="comun.js?v=20261209"></script><script src="inventario-pedidos.js?v=20261209inv"></script><script src="pedidos-vendedores.js?v=20261209inv"></script>
 </body></html>

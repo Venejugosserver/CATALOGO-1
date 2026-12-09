@@ -74,6 +74,9 @@ function pvSesion(token, admin) {
     general = prop.getProperty('PV_ADMIN');
   if (general && pvIndice('acceso', general) === pvIndice('acceso', token))
     return { rol: 'admin', nombre: 'Administración' };
+  const inventario = prop.getProperty('PV_INVENTARIO');
+  if (!admin && inventario && pvIndice('acceso', inventario) === pvIndice('acceso', token))
+    return { rol: 'inventario', nombre: 'Inventario' };
   const id = pvIndice('cuenta', token),
     cuenta = prop.getProperty('PV_V_' + id);
   if (admin || !cuenta) pvFalla('Acceso privado no válido para esta operación.');
@@ -85,6 +88,22 @@ function pvMaestroActivo() {
   if (!hoja) pvFalla('Administración debe cargar el maestro de clientes.');
   return hoja;
 }
+// El RIF de una persona natural puede incluir ceros a la izquierda y dígito verificador.
+function pvDocumentos(valor) {
+  const doc = pvDoc(valor), opciones = new Set([doc]);
+  const cedula = /^([VE]?)([0-9]{5,8})$/.exec(doc);
+  if (!cedula) return [doc];
+  const numero = cedula[2].padStart(8, '0');
+  for (const prefijo of cedula[1] ? [cedula[1]] : ['V', 'E']) {
+    opciones.add(prefijo + cedula[2]);
+    opciones.add(prefijo + numero);
+    const digitos = (prefijo === 'V' ? '1' : '2') + numero;
+    const suma = [4,3,2,7,6,5,4,3,2].reduce((n, peso, i) => n + peso * Number(digitos[i]), 0);
+    const dv = 11 - suma % 11;
+    opciones.add(prefijo + numero + (dv < 10 ? dv : 0));
+  }
+  return [...opciones];
+}
 function pvBuscarCliente(documento, codigo) {
   const doc = pvDoc(documento),
     cod = pvCodigo(codigo);
@@ -93,20 +112,48 @@ function pvBuscarCliente(documento, codigo) {
   if (!/^[A-Z0-9]{5,24}$/.test(doc) || !cod || cod === '0') pvFalla(error);
   const hoja = pvMaestroActivo(),
     idx = pvIndice('documento', doc);
-  const celda = hoja
-    .getRange(2, 1, hoja.getLastRow() - 1, 1)
-    .createTextFinder(idx)
-    .matchEntireCell(true)
-    .findNext();
-  if (!celda) pvFalla(error);
-  const c = pvAbrir(hoja.getRange(celda.getRow(), 2).getValue(), 'cliente|' + idx);
-  if (c.codigo !== cod || !c.codigo || c.codigo === '0') pvFalla(error);
-  return c;
+  const indices = hoja.getRange(2, 1, hoja.getLastRow() - 1, 1);
+  const buscar = (clave) => {
+    const celda = indices.createTextFinder(clave).matchEntireCell(true).findNext();
+    return celda && pvAbrir(hoja.getRange(celda.getRow(), 2).getValue(), 'cliente|' + clave);
+  };
+  const c = buscar(idx);
+  if (c && c.codigo === cod) return c;
+  const alternativas = pvDocumentos(doc).slice(1);
+  const coincidencias = alternativas.map(id => buscar(pvIndice('documento', id)))
+    .filter(perfil => perfil && perfil.codigo === cod);
+  if (coincidencias.length === 1) return coincidencias[0];
+  pvFalla(error);
+}
+function pvAsesores() {
+  const hoja = pvMaestroActivo(), total = hoja.getLastRow() - 1;
+  const cantidad = Number(hoja.getRange(1, 4).getValue());
+  if (cantidad > 0)
+    return hoja.getRange(2, 3, cantidad, 1).getValues().map(([valor]) => pvAbrir(valor, 'asesor-maestro'));
+  // Compatibilidad con un maestro importado antes de guardar el directorio.
+  const nombres = new Map();
+  for (const [indice, valor] of hoja.getRange(2, 1, total, 2).getValues()) {
+    const { asesor } = pvAbrir(valor, 'cliente|' + indice);
+    nombres.set(pvNorm(asesor), asesor);
+  }
+  const lista = Array.from(nombres.values()).sort();
+  pvGuardarDirectorio(hoja, lista);
+  return lista;
+}
+function pvGuardarDirectorio(hoja, lista) {
+  hoja.getRange(2, 3, lista.length, 1).setValues(lista.map(n => [pvSellar(n, 'asesor-maestro')]));
+  hoja.getRange(1, 4).setValues([[lista.length]]);
+}
+function pvPerfilElegido(d) {
+  const cliente = pvBuscarCliente(d.documento, d.codigo);
+  if (pvNorm(d.asesor) !== pvNorm(cliente.asesor))
+    pvFalla('Revisa el vendedor elegido, el documento y el código del cliente.');
+  return cliente;
 }
 function pvImportar(filas) {
   if (!Array.isArray(filas) || !filas.length || filas.length > 20000)
     pvFalla('El archivo debe contener entre 1 y 20.000 perfiles.');
-  const vistos = new Set();
+  const vistos = new Set(), asesores = new Map();
   let sinCodigo = 0;
   const valores = filas.map((fila, i) => {
     const c = {
@@ -114,7 +161,8 @@ function pvImportar(filas) {
       codigo: pvCodigo(fila.codigo),
       nombre: pvTexto(fila.nombre, 180),
       zona: pvTexto(fila.zona, 100),
-      asesor: pvTexto(fila.asesor, 100)
+      asesor: pvTexto(fila.asesor, 100),
+      diaVisita: pvNorm(pvTexto(fila.diaVisita, 80))
     };
     if (
       !/^[A-Z0-9]{5,24}$/.test(c.documento) ||
@@ -125,6 +173,7 @@ function pvImportar(filas) {
     )
       pvFalla('Perfil incompleto o documento repetido en el registro ' + (i + 1) + '.');
     vistos.add(c.documento);
+    asesores.set(pvNorm(c.asesor), c.asesor);
     if (!c.codigo || c.codigo === '0') sinCodigo++;
     const idx = pvIndice('documento', c.documento);
     return [idx, pvSellar(c, 'cliente|' + idx)];
@@ -141,6 +190,7 @@ function pvImportar(filas) {
       hoja
         .getRange(1, 1, valores.length + 1, 2)
         .setValues([['índice documento', 'perfil cifrado'], ...valores]);
+      pvGuardarDirectorio(hoja, Array.from(asesores.values()).sort());
       SpreadsheetApp.flush();
       prop.setProperty('PV_MAESTRO', nombre);
     } catch (e) {
@@ -224,8 +274,37 @@ function pvListar(d, cuenta) {
         b.fecha.localeCompare(a.fecha) || b.numero.localeCompare(a.numero) || b.id.localeCompare(a.id)
     );
   const offset = Math.max(0, Math.floor(Number(d.offset) || 0));
-  const ordenes = refs.slice(offset, offset + 40).map((r) => pvLeer(h, r));
-  return { ordenes, total: refs.length };
+  const ordenes = [], dias = new Map(), busqueda = pvNorm(pvTexto(d.buscar, 150));
+  const visita = pvNorm(d.visita), estado = d.estado || '';
+  // Lee por bloques. Solo se descifran las revisiones vigentes del alcance autorizado.
+  const bloques = new Map(), bloquesDe = 100;
+  for (const ref of refs) {
+    const inicio = 2 + Math.floor((ref.fila - 2) / bloquesDe) * bloquesDe;
+    if (!bloques.has(inicio)) bloques.set(inicio, []);
+    bloques.get(inicio).push(ref);
+  }
+  const resultados = new Set(), ultimaFila = h ? h.getLastRow() : 0, ancho = h ? h.getLastColumn() - 5 : 0;
+  for (const [inicio, grupo] of bloques) {
+    const filas = h.getRange(inicio, 6, Math.min(bloquesDe, ultimaFila - inicio + 1), ancho).getValues();
+    for (const ref of grupo) {
+      const o = pvAbrir(filas[ref.fila - inicio].join(''), pvContexto(ref));
+      const a = o.asignacion || {}, diaVisita = a.diaVisita || 'SIN ASIGNAR';
+      if ((visita && pvNorm(diaVisita) !== visita) || (estado && estado !== pvEstadoInventario(o))) continue;
+      const campos = [o.numero, o.numeroFactura, o.cliente.nombre, a.documento, a.codigo, a.asesor, a.zona, diaVisita];
+      if (busqueda && !campos.some(x => pvNorm(x).includes(busqueda)) &&
+          !(pvDoc(busqueda) && pvDoc(a.documento).includes(pvDoc(busqueda)))) continue;
+      const resumen = dias.get(o.dia) || { dia: o.dia, cantidad: 0, centavos: 0 };
+      if (o.situacion !== 'Anulada') {
+        resumen.cantidad++;
+        resumen.centavos += Math.round(o.totales.final * 100);
+      }
+      dias.set(o.dia, resumen);
+      resultados.add(ref.id);
+    }
+  }
+  const seleccion = refs.filter(r => resultados.has(r.id)).slice(offset, offset + 40);
+  for (const ref of seleccion) ordenes.push(pvLeer(h, ref));
+  return { ordenes, total: resultados.size, dias: Array.from(dias.values()).sort((a, b) => b.dia.localeCompare(a.dia)) };
 }
 function pvCatalogo() {
   const base = 'https://raw.githubusercontent.com/Venejugosserver/CATALOGO-1/main/';
@@ -336,18 +415,18 @@ function pvRegistrar(d) {
       const o = pvLeer(h, existente);
       if (
         !o.asignacion ||
-        o.asignacion.documento !== pvDoc(d.documento) ||
+        !pvDocumentos(d.documento).includes(o.asignacion.documento) ||
         o.asignacion.codigo !== pvCodigo(d.codigo)
       )
         pvFalla('El intento ya pertenece a otro perfil.');
       return { orden: pvRecibo(o) };
     }
-    const c = pvBuscarCliente(d.documento, d.codigo);
+    const c = d.asesor !== undefined ? pvPerfilElegido(d) : pvBuscarCliente(d.documento, d.codigo);
     let responsable = null,
       tope = 0;
     if (Number(s.descPedido) > 0 || s.lineas.some((l) => Number(l.dv) > 0)) {
       const a = pvSesion(d.token, false);
-      if (a.rol !== 'admin' && pvNorm(a.nombre) !== pvNorm(c.asesor))
+      if (a.rol !== 'admin' && (a.rol !== 'vendedor' || pvNorm(a.nombre) !== pvNorm(c.asesor)))
         pvFalla('El descuento debe autorizarlo el asesor asignado o administración.');
       responsable = { nombre: a.nombre };
       tope = a.rol === 'admin' ? 50 : a.tope;
@@ -368,7 +447,7 @@ function pvRegistrar(d) {
       estado: 'enviado',
       situacion: 'Vigente',
       asignacion: c,
-      cliente: { ...pvDatosCliente(s.cliente), nombre: c.nombre, documento: c.documento },
+      cliente: { nombre: c.nombre, documento: c.documento },
       vendedor: responsable,
       lineas,
       descPedido: pct,
@@ -413,6 +492,7 @@ function pvCambiar(d, cuenta) {
       o.lineas = pvLineas(d.lineas, catalogo, o.lineas, 0);
       o.totales = pvTotales(o.lineas, o.descPedido || 0);
       o.detalleIncompleto = false;
+      delete o.inventario;
       o.cliente.nota = pvTexto(d.nota, 500);
     }
     o.version++;
@@ -529,15 +609,63 @@ function pvHistoricos(d) {
     };
   });
 }
+function pvEstadoInventario(o) {
+  if (o.situacion === 'Anulada') return 'anulada';
+  return o.inventario && o.inventario.revisado && o.inventario.elaborado ? 'confirmado' : 'pendiente';
+}
+function pvControlInventario(d, cuenta) {
+  if (!['admin', 'inventario'].includes(cuenta.rol)) pvFalla('Se requiere acceso de inventario.');
+  if (typeof d.revisado !== 'boolean' || typeof d.elaborado !== 'boolean' || (d.elaborado && !d.revisado))
+    pvFalla('Marca la revisión antes de la elaboración.');
+  const factura = pvTexto(d.factura, 80);
+  const firma = pvIndice('control-inventario', JSON.stringify([d.id, d.version, d.revisado, d.elaborado, factura]));
+  const h = pvLibro().getSheetByName(PV_ORDENES);
+  function vigente() {
+    const ref = pvIndiceOrdenes(h).get(d.id);
+    if (!ref) pvFalla('Orden desconocida.');
+    const o = pvLeer(h, ref);
+    if (o.situacion === 'Anulada' || (o.version !== d.version && o.inventario?.firma !== firma))
+      pvFalla('La orden cambió. Actualiza la tabla antes de guardar.');
+    return o;
+  }
+  const actual = vigente();
+  if (actual.inventario?.firma === firma) return { guardado: true, version: actual.version };
+  if (d.accion === 'pv.prepararControl') return { firma };
+  // GitHub acredita la escritura sobre la rama fija. El token del operador solo viaja a GitHub.
+  const url = 'https://raw.githubusercontent.com/Venejugosserver/CATALOGO-1/registro-pedidos/registros/' + firma + '.txt';
+  const respuesta = UrlFetchApp.fetch(url + '?v=' + Date.now(), { muteHttpExceptions: true });
+  if (respuesta.getResponseCode() !== 200 || respuesta.getContentText().trim() !== firma)
+    pvFalla('GitHub todavía no ha publicado la constancia. Vuelve a pulsar Guardar para completar el registro.');
+  return pvLock(() => {
+    const o = vigente();
+    if (o.inventario?.firma !== firma) {
+      o.numeroFactura = factura;
+      o.inventario = { revisado: d.revisado, elaborado: d.elaborado, firma };
+      o.version++;
+      o.evento = { accion: 'Control de inventario', fecha: new Date().toISOString(), actor: cuenta.nombre, constancia: firma,
+        motivo: (d.revisado ? 'Revisado' : 'Sin revisar') + ' · ' + (d.elaborado ? 'Elaborado' : 'Sin elaborar') };
+      pvEscribir(h, o);
+    }
+    return { guardado: true, version: o.version };
+  });
+}
 function pvAccion(d) {
   if (d.accion === 'pv.registrar') return { ok: true, ...pvRegistrar(d) };
-  const consulta = ['pv.sesion', 'pv.listar'].includes(d.accion);
+  if (d.accion === 'pv.asesores') return { ok: true, asesores: pvAsesores() };
+  if (d.accion === 'pv.perfil') {
+    const { nombre, documento, asesor, zona, diaVisita } = pvPerfilElegido(d);
+    return { ok: true, perfil: { nombre, documento, asesor, zona, diaVisita: diaVisita || '' } };
+  }
+  const consulta = ['pv.sesion', 'pv.listar', 'pv.prepararControl', 'pv.guardarControl'].includes(d.accion);
   const a = pvSesion(d.token, !consulta);
   switch (d.accion) {
     case 'pv.sesion':
       return { ok: true, rol: a.rol, nombre: a.nombre };
     case 'pv.listar':
       return { ok: true, ...pvListar(d, a) };
+    case 'pv.prepararControl':
+    case 'pv.guardarControl':
+      return { ok: true, ...pvControlInventario(d, a) };
     case 'pv.maestro':
       return { ok: true, ...pvImportar(d.filas) };
     case 'pv.revisiones': {

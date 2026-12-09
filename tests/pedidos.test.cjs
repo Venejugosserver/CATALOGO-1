@@ -211,3 +211,93 @@ if (require.main === module)
     ultima[5] = ultima[5].slice(0, -8) + 'AAAAAAAA';
     assert.throws(() => call({ accion: 'pv.listar', token }));
   });
+
+if (require.main === module)
+  test('Consulta por documento, filtros completos y confirmación del inventario con constancia', () => {
+    const { call, admin, ctx } = entorno();
+    const inventario = crypto.randomBytes(32).toString('hex');
+    ctx.PropertiesService.getScriptProperties().setProperty('PV_INVENTARIO', inventario);
+    const perfil = { documento: 'V-00000001-5', codigo: '001', nombre: 'Cliente único',
+      asesor: 'Asesor Norte', zona: 'Zona norte', diaVisita: 'Miércoles' };
+    call({ accion: 'pv.maestro', token: admin, filas: [perfil] });
+    const vendedor = call({ accion: 'pv.acceso', token: admin, asesor: perfil.asesor, tope: 0 }).token;
+    const perfilSolicitud = { documento: '00000001', codigo: '001', asesor: perfil.asesor };
+    assert.deepEqual(Array.from(call({ accion: 'pv.asesores' }).asesores), [perfil.asesor]);
+    assert.equal(call({ ...perfilSolicitud, accion: 'pv.perfil' }).perfil.diaVisita, 'MIERCOLES');
+    assert.throws(() => call({ ...perfilSolicitud, accion: 'pv.perfil', codigo: 'ERROR' }));
+    assert.throws(() => call({ ...perfilSolicitud, accion: 'pv.perfil', asesor: 'Otro' }));
+    const crear = () => ({ ...perfilSolicitud, accion: 'pv.registrar', pedido: {
+      id: crypto.randomUUID(), lineas: [{ id: 1, q: 1 }], cliente: { telefono: '123', nota: 'ilegítima' }
+    } });
+    assert.throws(() => call({ ...crear(), asesor: 'Otro' }));
+    const solicitud = crear(), o = call(solicitud).orden;
+    assert.equal(call(solicitud).orden.numero, o.numero);
+    assert.equal(o.cliente.telefono, undefined);
+    assert.equal(o.cliente.nota, undefined);
+    for (let i = 0; i < 40; i++) call(crear());
+    const listar = (f) => call({ accion: 'pv.listar', token: inventario, ...f });
+    const segunda = listar({ offset: 40, buscar: 'cliente unico', visita: 'Miércoles' });
+    assert.equal(segunda.ordenes.length, 1);
+    assert.equal(segunda.total, 41);
+    assert.equal(segunda.dias[0].centavos, 41 * 222);
+    assert.equal(listar({ buscar: 'V-000.00001', visita: 'Martes' }).total, 0);
+    assert.equal(listar({ buscar: 'V-000.00001' }).total, 41);
+    const control = { token: inventario, id: o.id, version: 1, revisado: true, elaborado: false, factura: 'INV-101' };
+    const preparar = (d) => call({ ...d, accion: 'pv.prepararControl' });
+    const guardar = (d) => call({ ...d, accion: 'pv.guardarControl' });
+    assert.throws(() => preparar({ ...control, token: vendedor }));
+    assert.throws(() => preparar({ ...control, revisado: false, elaborado: true }));
+    assert.throws(() => call({ accion: 'pv.maestro', token: inventario, filas: [perfil] }));
+    const constancias = new Set();
+    ctx.UrlFetchApp.fetch = (url) => {
+      const firma = url.match(/registro-pedidos\/registros\/([a-f0-9]{64})\.txt/)[1];
+      return { getResponseCode: () => constancias.has(firma) ? 200 : 404, getContentText: () => firma };
+    };
+    assert.throws(() => guardar(control), /constancia/);
+    assert.equal(listar({ estado: 'confirmado' }).total, 0);
+    constancias.add(preparar(control).firma);
+    assert.equal(guardar(control).version, 2);
+    assert.equal(guardar(control).version, 2);
+    assert.throws(() => guardar({ ...control, factura: 'OTRA' }));
+    assert.equal(listar({ estado: 'pendiente', buscar: 'inv-101' }).total, 1);
+    const final = { ...control, elaborado: true, version: 2 };
+    constancias.add(preparar(final).firma);
+    assert.equal(guardar(final).version, 3);
+    assert.equal(listar({ estado: 'pendiente' }).total, 40);
+    assert.equal(listar({ estado: 'confirmado', buscar: 'INV-101' }).dias[0].centavos, 222);
+    call({ accion: 'pv.editar', token: admin, id: o.id, version: 3, motivo: 'Cambió el pedido', lineas: [{ id: 1, q: 2 }] });
+    assert.equal(listar({ estado: 'confirmado' }).total, 0);
+    call({ accion: 'pv.anular', token: admin, id: o.id, version: 4, motivo: 'Cancelación' });
+    assert.equal(listar({ estado: 'anulada' }).dias[0].centavos, 0);
+  });
+
+if (require.main === module)
+  test('El navegador publica una constancia opaca en la rama de inventario y admite un reintento', async () => {
+    const firma = 'b'.repeat(64), llamadas = [], contenido = btoa(firma);
+    let rama = false, archivo = false;
+    const ctx = vm.createContext({ window: {}, btoa, fetch: async (url, op) => {
+      assert.ok(url.startsWith('https://api.github.com/repos/Venejugosserver/CATALOGO-1/'));
+      assert.equal(op.headers.Authorization, 'Bearer privado-de-prueba');
+      llamadas.push(op.method);
+      const respuesta = (status, data = {}) => ({ ok: status < 300, status, json: async () => data });
+      if (url.endsWith('/git/ref/heads/main')) return respuesta(200, { object: { sha: 'base' } });
+      if (url.endsWith('/git/ref/heads/registro-pedidos')) return respuesta(rama ? 200 : 404);
+      if (url.endsWith('/git/refs')) {
+        assert.deepEqual(JSON.parse(op.body), { ref: 'refs/heads/registro-pedidos', sha: 'base' });
+        rama = true; return respuesta(201);
+      }
+      if (op.method === 'PUT') {
+        assert.equal(JSON.parse(op.body).branch, 'registro-pedidos');
+        assert.equal(JSON.parse(op.body).content, contenido);
+        assert.ok(url.endsWith('/registros/' + firma + '.txt'));
+        if (archivo) return respuesta(422);
+        archivo = true; return respuesta(201);
+      }
+      assert.ok(url.endsWith('?ref=registro-pedidos')); return respuesta(200, { content: contenido });
+    } });
+    vm.runInContext(fs.readFileSync(path.join(raiz, 'inventario-pedidos.js'), 'utf8'), ctx);
+    const guardar = ctx.window.PVInventario.guardarConstancia;
+    await guardar(firma, 'privado-de-prueba');
+    await guardar(firma, 'privado-de-prueba');
+    assert.deepEqual(llamadas, ['GET', 'GET', 'POST', 'PUT', 'GET', 'PUT', 'GET']);
+  });
