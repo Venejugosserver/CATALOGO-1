@@ -31,7 +31,7 @@
     $('trabajoPV').hidden = true;
     $('accesoPV').hidden = false;
     $('clavePV').value = '';
-    for (const id of ['tablaPV', 'editorPV', 'detallePV', 'seleccionPV', 'cuentaPV'])
+    for (const id of ['tablaPV', 'editorPV', 'detallePV', 'seleccionPV', 'cuentaPV', 'paginaPV'])
       $(id).replaceChildren();
     $('filtrosPV').reset();
     $('detallePV').hidden = true;
@@ -48,6 +48,7 @@
     if (gestion) editor();
   }
   async function listar() {
+    if (!token) return;
     const seq = ++consulta;
     mensaje('Consultando órdenes…');
     $('detallePV').hidden = true;
@@ -78,6 +79,7 @@
         : '0 órdenes';
       $('prevPV').disabled = !offset;
       $('nextPV').disabled = offset + ordenes.length >= r.total;
+      $('paginacionPV').hidden = false;
       mensaje('');
     } catch (e) {
       if (seq === consulta) mensaje(e.message);
@@ -192,29 +194,56 @@
       botones.forEach((b) => (b.disabled = false));
     }
   }
-  $('accesoPV').onsubmit = async (e) => {
+  function abrirPanel(cuenta) {
+    admin = cuenta?.rol === 'admin';
+    $('clavePV').value = '';
+    $('credencialPV').value = '';
+    $('accesoPV').hidden = true;
+    $('trabajoPV').hidden = false;
+    $('cuentaPV').textContent = cuenta?.nombre || 'Acceso general';
+    $('verGestion').hidden = !admin;
+    $('filtroAsesor').hidden = !admin;
+    $('identificacionPV').hidden = Boolean(cuenta);
+    $('credencialPV').disabled = Boolean(cuenta);
+    $('paginacionPV').hidden = true;
+    panel(false);
+    if (!cuenta) {
+      mensaje(VJ.urlConector()
+        ? 'Para ver tus órdenes, indica tu acceso privado y pulsa Consultar.'
+        : 'Para consultar órdenes, administración debe conectar el panel con Google Apps Script.');
+      $('credencialPV').focus();
+    }
+  }
+  async function entrar(e) {
     e.preventDefault();
-    const b = e.submitter;
-    b.disabled = true;
-    token = $('clavePV').value.trim();
+    const entrada = e.currentTarget === $('accesoPV');
+    const campo = entrada ? $('clavePV') : $('credencialPV');
+    const clave = campo.value.trim();
+    const intento = ++consulta;
+    const boton = e.currentTarget.querySelector('[type="submit"]');
+    boton.disabled = true;
     try {
-      const a = await api('sesion');
-      admin = a.rol === 'admin';
-      $('clavePV').value = '';
-      $('accesoPV').hidden = true;
-      $('trabajoPV').hidden = false;
-      $('cuentaPV').textContent = a.nombre;
-      $('verGestion').hidden = !admin;
-      $('filtroAsesor').hidden = !admin;
-      panel(false);
+      if (entrada && await VJ.esClaveAcceso(clave)) {
+        if (intento === consulta) abrirPanel(null);
+        return;
+      }
+      if (!/^[a-f0-9]{64}$/i.test(clave))
+        throw new Error(entrada ? 'Clave de entrada incorrecta.' : 'Introduce el acceso privado emitido para tu cuenta.');
+      const cuenta = await VJ.conector('pv.sesion', { token: clave }, 65000);
+      if (intento !== consulta) return;
+      token = clave;
+      abrirPanel(cuenta);
       await listar();
     } catch (err) {
-      token = '';
-      mensaje(err.message);
+      if (intento === consulta) {
+        mensaje(err.message);
+        campo.select();
+      }
     } finally {
-      b.disabled = false;
+      boton.disabled = false;
     }
-  };
+  }
+  $('accesoPV').onsubmit = entrar;
   $('salirPV').onclick = salir;
   window.addEventListener('pagehide', salir);
   $('verListado').onclick = () => panel(false);
@@ -222,6 +251,7 @@
   $('filtrosPV').onsubmit = (e) => {
     e.preventDefault();
     offset = 0;
+    if (!token) return entrar(e);
     listar();
   };
   $('prevPV').onclick = () => {

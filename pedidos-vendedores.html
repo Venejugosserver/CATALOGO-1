@@ -6,13 +6,13 @@
 <meta name="robots" content="noindex,nofollow">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; base-uri 'self'; object-src 'none'; form-action 'self'">
 <title>Pedidos vendedores · Digimarket</title>
-<link rel="icon" href="favicon.png"><link rel="stylesheet" href="tienda.css?v=20261202d"><link rel="stylesheet" href="pedidos-vendedores.css">
+<link rel="icon" href="favicon.png"><link rel="stylesheet" href="tienda.css?v=20261209"><link rel="stylesheet" href="pedidos-vendedores.css?v=20261209">
 </head>
 <body>
 <header class="pv-cab"><div class="pv-ancho"><a href="./"><img src="logo.webp" alt="Venejugos" width="92"></a><a href="./">Volver al catálogo</a></div></header>
 <main class="pv-ancho">
   <h1>Pedidos vendedores</h1>
-  <form id="accesoPV" class="pv-caja"><h2>Acceso privado</h2><label class="campo"><span>Clave de vendedor o de administración</span><input id="clavePV" type="password" required autocomplete="current-password"></label>
+  <form id="accesoPV" class="pv-caja"><h2>Entrar al panel</h2><label class="campo"><span>Clave del panel o acceso personal</span><input id="clavePV" type="password" required autocomplete="current-password"></label>
   <button class="btn btn-primario" type="submit">Entrar</button></form>
   <p id="mensajePV" role="status" aria-live="polite"></p>
   <section id="trabajoPV" hidden>
@@ -20,8 +20,10 @@
     <nav class="pv-nav" aria-label="Paneles de pedidos"><button class="btn" id="verListado" aria-current="page">Órdenes por fecha</button><button class="btn" id="verGestion" hidden>Modificar o anular</button></nav>
     <section id="listadoPV" class="pv-caja"><h2>Órdenes por fecha</h2>
       <form id="filtrosPV" class="pv-filtros"><label class="campo"><span>Desde</span><input type="date" id="desdePV"></label><label class="campo"><span>Hasta</span><input type="date" id="hastaPV"></label>
-      <label class="campo" id="filtroAsesor" hidden><span>Asesor actual</span><input id="asesorPV" placeholder="Nombre del maestro"></label><button class="btn btn-azul" type="submit">Consultar</button></form>
-      <div id="tablaPV"></div><div class="pv-linea"><button class="btn" id="prevPV">Anterior</button><span id="paginaPV"></span><button class="btn" id="nextPV">Siguiente</button></div>
+      <label class="campo" id="filtroAsesor" hidden><span>Asesor actual</span><input id="asesorPV" placeholder="Nombre del maestro"></label>
+      <label class="campo" id="identificacionPV" hidden><span>Acceso privado del vendedor o de administración</span><input id="credencialPV" type="password" autocomplete="current-password" disabled required></label>
+      <button class="btn btn-azul" type="submit">Consultar</button></form>
+      <div id="tablaPV"></div><div class="pv-linea" id="paginacionPV" hidden><button class="btn" id="prevPV">Anterior</button><span id="paginaPV"></span><button class="btn" id="nextPV">Siguiente</button></div>
     </section>
     <section id="gestionPV" class="pv-caja" hidden><h2>Modificar o anular una orden</h2>
       <label class="campo"><span>Orden del historial consultado</span><select id="seleccionPV"></select></label>
@@ -30,5 +32,5 @@
     <section id="detallePV" class="pv-caja" hidden aria-label="Detalle de la orden"></section>
   </section>
 </main>
-<script src="conector.js?v=20261208pv"></script><script src="comun.js?v=20261208pv"></script><script src="pedidos-vendedores.js?v=20261208pv"></script>
+<script src="conector.js?v=20261209"></script><script src="comun.js?v=20261209"></script><script src="pedidos-vendedores.js?v=20261209"></script>
 </body></html>

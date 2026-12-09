@@ -5,7 +5,7 @@ body {
 }
 .pv-ancho {
   width: min(1060px, calc(100% - 2rem));
-  margin: auto;
+  margin-inline: auto;
 }
 .pv-cab {
   background: var(--azul-900, #102a57);
