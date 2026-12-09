@@ -104,23 +104,36 @@ function pvDocumentos(valor) {
   }
   return [...opciones];
 }
+function pvIndiceClientes() {
+  const hoja = pvMaestroActivo();
+  const indices = hoja.getRange(2, 1, hoja.getLastRow() - 1, 1);
+  return documento => {
+    const clave = pvIndice('documento', documento);
+    const fila = indices.createTextFinder(clave).matchEntireCell(true).findNext();
+    return fila && pvAbrir(hoja.getRange(fila.getRow(), 2).getValue(), 'cliente|' + clave);
+  };
+}
+function pvClientePorRif(valor) {
+  const rif = pvDoc(valor);
+  if (!/^[A-Z][0-9]{8,10}[A-Z0-9]{0,3}$/.test(rif)) pvFalla('Escribe el RIF completo tal como figura en tu perfil.');
+  const c = pvIndiceClientes()(rif);
+  if (!c) pvFalla('No encontramos ese RIF en el maestro. Revisa el documento o contacta al vendedor de tu zona.');
+  return c;
+}
+function pvConfirmacionRif(c) {
+  return pvIndice('confirmar-asesor', JSON.stringify([c.documento, c.nombre, c.asesor]));
+}
 function pvBuscarCliente(documento, codigo) {
   const doc = pvDoc(documento),
     cod = pvCodigo(codigo);
   const error =
     'Verifica el documento y el código del perfil. Si necesitas un código, contacta al vendedor de tu zona.';
   if (!/^[A-Z0-9]{5,24}$/.test(doc) || !cod || cod === '0') pvFalla(error);
-  const hoja = pvMaestroActivo(),
-    idx = pvIndice('documento', doc);
-  const indices = hoja.getRange(2, 1, hoja.getLastRow() - 1, 1);
-  const buscar = (clave) => {
-    const celda = indices.createTextFinder(clave).matchEntireCell(true).findNext();
-    return celda && pvAbrir(hoja.getRange(celda.getRow(), 2).getValue(), 'cliente|' + clave);
-  };
-  const c = buscar(idx);
+  const buscar = pvIndiceClientes();
+  const c = buscar(doc);
   if (c && c.codigo === cod) return c;
   const alternativas = pvDocumentos(doc).slice(1);
-  const coincidencias = alternativas.map(id => buscar(pvIndice('documento', id)))
+  const coincidencias = alternativas.map(buscar)
     .filter(perfil => perfil && perfil.codigo === cod);
   if (coincidencias.length === 1) return coincidencias[0];
   pvFalla(error);
@@ -406,6 +419,9 @@ function pvRegistrar(d) {
     id = String(s.id || '');
   if (!/^[a-f0-9-]{36}$/i.test(id) || !Array.isArray(s.lineas))
     pvFalla('Solicitud de pedido no válida.');
+  const porRif = d.accion === 'pv.registrarRif';
+  if (porRif && (d.vendedorConfirmado !== true || !/^[a-f0-9]{64}$/.test(d.confirmacion || '')))
+    pvFalla('Confirma el vendedor que aparece para este RIF.');
   return pvLock(() => {
     const h = pvHoja(),
       refs = pvIndiceOrdenes(h),
@@ -415,13 +431,22 @@ function pvRegistrar(d) {
       const o = pvLeer(h, existente);
       if (
         !o.asignacion ||
-        !pvDocumentos(d.documento).includes(o.asignacion.documento) ||
-        o.asignacion.codigo !== pvCodigo(d.codigo)
+        (porRif
+          ? o.asignacion.documento !== pvDoc(d.documento) || o.confirmacionRif !== d.confirmacion
+          : !pvDocumentos(d.documento).includes(o.asignacion.documento) || o.asignacion.codigo !== pvCodigo(d.codigo))
       )
         pvFalla('El intento ya pertenece a otro perfil.');
       return { orden: pvRecibo(o) };
     }
-    const c = d.asesor !== undefined ? pvPerfilElegido(d) : pvBuscarCliente(d.documento, d.codigo);
+    let c;
+    if (porRif) {
+      c = pvClientePorRif(d.documento);
+      if (pvConfirmacionRif(c) !== d.confirmacion)
+        pvFalla('La asignación del maestro cambió. Busca el RIF de nuevo y confirma el vendedor actual.');
+      if (!c.codigo || c.codigo === '0') pvFalla('Tu perfil está pendiente de activación. Contacta a tu vendedor.');
+    } else {
+      c = d.asesor !== undefined ? pvPerfilElegido(d) : pvBuscarCliente(d.documento, d.codigo);
+    }
     let responsable = null,
       tope = 0;
     if (Number(s.descPedido) > 0 || s.lineas.some((l) => Number(l.dv) > 0)) {
@@ -447,6 +472,7 @@ function pvRegistrar(d) {
       estado: 'enviado',
       situacion: 'Vigente',
       asignacion: c,
+      ...(porRif ? { confirmacionRif: d.confirmacion } : {}),
       cliente: { nombre: c.nombre, documento: c.documento },
       vendedor: responsable,
       lineas,
@@ -467,7 +493,11 @@ function pvRegistrar(d) {
   });
 }
 function pvRecibo(o) {
-  const { evento, ...recibo } = o;
+  const { evento, confirmacionRif, inventario, ...recibo } = o;
+  if (o.asignacion) {
+    const { codigo, ...asignacion } = o.asignacion;
+    recibo.asignacion = asignacion;
+  }
   return recibo;
 }
 function pvCambiar(d, cuenta) {
@@ -650,7 +680,12 @@ function pvControlInventario(d, cuenta) {
   });
 }
 function pvAccion(d) {
-  if (d.accion === 'pv.registrar') return { ok: true, ...pvRegistrar(d) };
+  if (d.accion === 'pv.perfilRif') {
+    const c = pvClientePorRif(d.documento);
+    return { ok: true, perfil: { nombre: c.nombre, asesor: c.asesor, habilitado: !!c.codigo && c.codigo !== '0',
+      confirmacion: pvConfirmacionRif(c) } };
+  }
+  if (['pv.registrar', 'pv.registrarRif'].includes(d.accion)) return { ok: true, ...pvRegistrar(d) };
   if (d.accion === 'pv.asesores') return { ok: true, asesores: pvAsesores() };
   if (d.accion === 'pv.perfil') {
     const { nombre, documento, asesor, zona, diaVisita } = pvPerfilElegido(d);

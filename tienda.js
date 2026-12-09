@@ -597,6 +597,86 @@
       if (selector.isConnected) $('#perfilMaestro').textContent = e.message;
     }
   }
+  let envioAnterior = false;
+  let resultadoRif = null, consultaRif = null, confirmacionRif = '';
+  const rifActual = () => String(pedido.cliente.documento || '').toUpperCase().replace(/[.\s-]/g, '');
+  function limpiarRif() {
+    resultadoRif = null;
+    consultaRif = null;
+    confirmacionRif = '';
+  }
+  function perfilRifActual() {
+    return resultadoRif?.rif === rifActual() ? resultadoRif.perfil : null;
+  }
+  function habilitarEnvioRif() {
+    const boton = $('[data-vendedor="registrar"]');
+    const perfil = perfilRifActual();
+    if (boton && !envioAnterior) boton.disabled = registrando || !perfil?.habilitado || confirmacionRif !== perfil.confirmacion;
+  }
+  function presentarPerfilRif(salida, perfil) {
+    salida.innerHTML = `<dl class="ficha-cliente"><dt>Cliente</dt><dd>${esc(perfil.nombre)}</dd><dt>Este es tu vendedor</dt><dd>${esc(perfil.asesor)}</dd></dl>`;
+    if (!perfil.habilitado) {
+      salida.insertAdjacentHTML('beforeend', '<p>Tu perfil está pendiente de activación. Contacta a tu vendedor.</p>');
+    } else {
+      const etiqueta = document.createElement('label');
+      const aceptar = document.createElement('input');
+      aceptar.type = 'checkbox';
+      aceptar.id = 'confirmarVendedorRif';
+      aceptar.checked = confirmacionRif === perfil.confirmacion;
+      aceptar.onchange = () => {
+        if (perfil !== perfilRifActual()) return;
+        confirmacionRif = aceptar.checked ? perfil.confirmacion : '';
+        habilitarEnvioRif();
+      };
+      etiqueta.append(aceptar, ' Confirmo que este es mi vendedor');
+      salida.append(etiqueta);
+    }
+    habilitarEnvioRif();
+  }
+  async function buscarPorRif() {
+    const salida = $('#perfilMaestro'), rif = rifActual();
+    if (!salida || envioAnterior) return;
+    habilitarEnvioRif();
+    if (!/^[A-Z][0-9]{8,10}[A-Z0-9]{0,3}$/.test(rif)) {
+      salida.textContent = rif ? 'Escribe el RIF completo, incluida la letra inicial.' : '';
+      return;
+    }
+    if (perfilRifActual()) { presentarPerfilRif(salida, resultadoRif.perfil); return; }
+    salida.textContent = 'Buscando el cliente en el maestro…';
+    if (consultaRif?.rif !== rif)
+      consultaRif = { rif, promesa: VJ.conector('pv.perfilRif', { documento: rif }) };
+    const consulta = consultaRif;
+    const vigente = () => salida.isConnected && !envioAnterior && consulta === consultaRif && rif === rifActual();
+    try {
+      const { perfil } = await consulta.promesa;
+      if (!vigente()) return;
+      resultadoRif = { rif, perfil };
+      presentarPerfilRif(salida, perfil);
+    } catch (err) {
+      if (!vigente()) return;
+      let conectorAnterior = false;
+      if (/Acceso privado no válido|Operación desconocida|acción desconocida/i.test(err.message)) {
+        try {
+          const ping = await VJ.conector('ping', {});
+          if (!vigente()) return;
+          conectorAnterior = ['2.0', '2.1'].includes(ping.version);
+        } catch { /* Un problema de conexión permite reintentar la consulta. */ }
+      }
+      if (!vigente()) return;
+      salida.textContent = conectorAnterior ? 'La consulta por RIF está pendiente de activación en el servidor.' : err.message;
+      const boton = document.createElement('button');
+      boton.type = 'button'; boton.className = 'btn btn-mini';
+      boton.textContent = conectorAnterior ? 'Usar el envío anterior' : 'Volver a buscar';
+      boton.onclick = () => {
+        if (conectorAnterior) { envioAnterior = true; renderCarrito(); }
+        else buscarPorRif();
+      };
+      salida.append(' ', boton);
+    } finally {
+      if (consultaRif === consulta && salida.isConnected) consultaRif = null;
+    }
+  }
+  const buscarRifAlEscribir = VJ.debounce(buscarPorRif, 400);
   function guardarPedido() {
     const vacio = !pedido.registro && !Object.keys(pedido.items).length && !Object.values(pedido.cliente).some(Boolean) && !pedido.descPedido;
     return PVLocal.guardar('carrito', vacio ? null : pedido).then(() => {
@@ -714,7 +794,7 @@
       const { pr, dv, unitC } = precioLinea(p, it);
       return { id: p.id, codigo: p.codigo, producto: p.producto, marca: p.marca, unidad: p.unidad, q, precioBase: pr.base, descCatalogo: pr.descuento, precioCatalogo: pr.finalC / 100, dv, precioFinal: unitC / 100, totalLinea: unitC * q / 100 };
     });
-    return { lineas, totales: totales(), descPedido: VJ.limitarDescuento(pedido.descPedido || 0), tasa: tasa ? { tasa: tasa.tasa, fecha: tasa.fecha } : null, cliente: { ...identificacionCliente(pedido.cliente), nombre: perfilActivo?.clave === clavePerfil(pedido.cliente) ? perfilActivo.perfil.nombre : '' }, vendedor: pedido.vendedor || null };
+    return { lineas, totales: totales(), descPedido: VJ.limitarDescuento(pedido.descPedido || 0), tasa: tasa ? { tasa: tasa.tasa, fecha: tasa.fecha } : null, cliente: { ...identificacionCliente(pedido.cliente), nombre: envioAnterior ? (perfilActivo?.clave === clavePerfil(pedido.cliente) ? perfilActivo.perfil.nombre : '') : (perfilRifActual()?.nombre || '') }, vendedor: pedido.vendedor || null };
   }
   const bsDe = (usd, s) => s.tasa ? VJ.dineroBs(VJ.bolivares(usd, s.tasa.tasa)) : '';
   const fechaLarga = iso => { try { return new Date(iso).toLocaleString('es-VE', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
@@ -816,20 +896,24 @@
       </div>`;
     }).join('') + `
       <div style="margin-top:16px">
+        ${envioAnterior ? `<button type="button" class="enlace" id="volverConsultaRif">Volver a la consulta por RIF</button>
         <label class="campo"><span>Vendedor asignado</span><select data-cliente="asesor" disabled><option value="">Cargando vendedores…</option></select></label>
         <label class="campo"><span>Código del cliente</span><input data-cliente="codigo" maxlength="100" value="${esc(pedido.cliente.codigo || '')}" autocomplete="off"></label>
-        <label class="campo"><span>RIF o cédula del cliente</span><input data-cliente="documento" maxlength="30" value="${esc(pedido.cliente.documento || '')}" placeholder="Documento registrado en el maestro" autocomplete="off"></label>
-        <p id="perfilMaestro" role="status"></p>
+        ` : ''}<label class="campo"><span>${envioAnterior ? 'RIF o cédula del cliente' : 'RIF del cliente'}</span><input data-cliente="documento" maxlength="30" value="${esc(pedido.cliente.documento || '')}" placeholder="Documento registrado en el maestro" autocomplete="off"></label>
+        <div id="perfilMaestro" role="status"></div>
         <p class="nota">${AVISO_DOCUMENTO}</p>
         <div id="estadoEnvioPV" role="status" aria-live="polite"></div>
       </div>`;
-    prepararPerfil();
     const bloq = !vendedorDesbloqueado;
     const tope = vendedorDesbloqueado ? vendedorDesbloqueado.maxDescuento : TIENDA.topeClavePanel;
     pie.innerHTML = `<div class="desc-pedido${bloq ? ' bloqueado' : ''}">
         <label for="descPedido"><strong>Descuento sobre el pedido</strong><small>${bloq ? 'Bloqueado: desbloquea con el responsable y la clave.' : `Se aplica al total · hasta ${tope}%`}</small></label>
         <span class="dv-pct${bloq ? ' bloqueado' : ''}"><input type="text" inputmode="decimal" id="descPedido" data-desc-pedido value="${pedido.descPedido > 0 ? pedido.descPedido : ''}" placeholder="0" ${bloq ? 'readonly' : ''}>%</span>
       </div>` + resumenHTML(snapshotPedido()) + botonesHTML(false);
+    if (envioAnterior) {
+      $('#volverConsultaRif').onclick = () => { envioAnterior = false; limpiarRif(); renderCarrito(); };
+      prepararPerfil();
+    } else buscarPorRif();
     animarTotales();
   }
   // Los totales cuentan hasta el nuevo valor (transición numérica)
@@ -866,18 +950,26 @@
     const sn = snapshotPedido(), c = sn.cliente;
     if (!sn.lineas.length) return;
     const estado = $('#estadoEnvioPV');
-    if (!c.documento || !c.codigo || c.codigo.trim()==='0') {
+    if (envioAnterior && (!c.documento || !c.codigo || c.codigo.trim()==='0')) {
       estado.textContent = AVISO_DOCUMENTO;
       document.querySelector(`[data-cliente="${c.documento?'codigo':'documento'}"]`).focus(); return;
+    }
+    const asignado = perfilRifActual();
+    if (!envioAnterior && (!asignado?.habilitado || asignado.confirmacion !== confirmacionRif)) {
+      estado.textContent = 'Busca tu RIF y confirma el vendedor asignado.';
+      return;
     }
     registrando = true;
     for (const id of ['#contenidoCarrito','#pieCarrito']) $(id).inert = true;
     const btn = document.querySelector('[data-vendedor="registrar"]');
     if (btn) btn.disabled = true;
     try {
-      await cargarDirectorio();
-      if (!modoAnterior && !c.asesor) throw new Error('Selecciona el vendedor asignado al cliente.');
-      const perfil = modoAnterior ? null : await verificarPerfil(c);
+      let perfil = asignado;
+      if (envioAnterior) {
+        await cargarDirectorio();
+        if (!modoAnterior && !c.asesor) throw new Error('Selecciona el vendedor asignado al cliente.');
+        perfil = modoAnterior ? null : await verificarPerfil(c);
+      }
       const descuento = sn.lineas.some(l => l.dv>0) || sn.descPedido>0;
       const credencial = descuento ? '<label class="campo"><span>Acceso privado del asesor o de administración para autorizar el descuento</span><input type="password" id="pvAutorizar" autocomplete="off"></label>' : '';
       let token = '';
@@ -887,15 +979,29 @@
       pedido.intento = pedido.intento || crypto.randomUUID();
       await guardarPedido();
       estado.textContent = 'Verificando el perfil y registrando el pedido…';
-      const {orden} = await VJ.conector('pv.registrar',{pedido:{id:pedido.intento,lineas:sn.lineas,descPedido:sn.descPedido,tasa:sn.tasa},documento:c.documento,codigo:c.codigo,...(modoAnterior ? {} : {asesor:c.asesor}),token},60000);
+      const identidad = envioAnterior
+        ? { codigo: c.codigo, ...(modoAnterior ? {} : { asesor: c.asesor }) }
+        : { vendedorConfirmado: true, confirmacion: confirmacionRif };
+      const {orden} = await VJ.conector(envioAnterior ? 'pv.registrar' : 'pv.registrarRif', {
+        pedido: { id: pedido.intento, lineas: sn.lineas, descPedido: sn.descPedido, tasa: sn.tasa },
+        documento: c.documento, ...identidad, token
+      }, 60000);
       pedido.registro = orden; vendedorDesbloqueado = null;
       if (pedido.anterior) {
         anteriores = anteriores.filter(r=>r.id!==pedido.anterior);
         await PVLocal.guardar('anteriores',anteriores).catch(()=>{});
       }
       await guardarPedido(); renderCarrito(); actualizarContador();
-    } catch(e) { estado.textContent = e.message; aviso(e.message); }
-    finally { registrando = false; for (const id of ['#contenidoCarrito','#pieCarrito']) $(id).inert = false; if (btn) btn.disabled = false; }
+    } catch(e) {
+      estado.textContent = e.message; aviso(e.message);
+      if (!envioAnterior && /asignación del maestro cambió|pendiente de activación|No encontramos ese RIF/i.test(e.message)) {
+        limpiarRif(); buscarPorRif();
+      }
+    } finally {
+      registrando = false;
+      for (const id of ['#contenidoCarrito','#pieCarrito']) $(id).inert = false;
+      if (envioAnterior && btn) btn.disabled = false; else habilitarEnvioRif();
+    }
   }
   function recuperarAnterior(r) {
     if (!r || !confirm('¿Recuperar las cantidades de este pedido para verificar el perfil y los precios actuales?')) return;
@@ -1116,8 +1222,8 @@
       if (ped) {
         const a = ped.dataset.pedido;
         if (a === 'reenviar') recuperarAnterior(pedido.registro || anteriores[0]);
-        if (a === 'nuevo' && confirm('¿Empezar un pedido nuevo? El prepedido registrado ya no se mostrará aquí (queda en el registro central).')) { pedido = { items: {}, cliente: {}, vendedor: null, registro: null, descPedido: 0 }; avisosPedido = []; guardarPedido(); actualizarContador(); renderCarrito(); renderListado(); }
-        if (a === 'vaciar' && confirm('¿Vaciar todo el pedido?')) { pedido.items = {}; pedido.intento = null; pedido.anterior = null; pedido.descPedido = 0; pedido.vendedor = null; vendedorDesbloqueado = null; avisosPedido = []; guardarPedido(); actualizarContador(); renderCarrito(); renderListado(); }
+        if (a === 'nuevo' && confirm('¿Empezar un pedido nuevo? El prepedido registrado ya no se mostrará aquí (queda en el registro central).')) { pedido = { items: {}, cliente: {}, vendedor: null, registro: null, descPedido: 0 }; limpiarRif(); envioAnterior = false; avisosPedido = []; guardarPedido(); actualizarContador(); renderCarrito(); renderListado(); }
+        if (a === 'vaciar' && confirm('¿Vaciar todo el pedido?')) { limpiarRif(); envioAnterior = false; pedido.items = {}; pedido.intento = null; pedido.anterior = null; pedido.descPedido = 0; pedido.vendedor = null; vendedorDesbloqueado = null; avisosPedido = []; guardarPedido(); actualizarContador(); renderCarrito(); renderListado(); }
         if (a === 'copiar') navigator.clipboard?.writeText(textoPedido()).then(() => aviso('Pedido copiado. Pégalo en tu chat.'), () => aviso('No se pudo copiar.'));
         if (a === 'imagen') descargarPedido(ped);
         if (a === 'whatsapp') window.open(`https://wa.me/${TIENDA.whatsapp}?text=${encodeURIComponent(textoPedido())}`, '_blank', 'noopener');
@@ -1184,7 +1290,14 @@
         const q = VJ.normTexto(t.value);
         t.parentElement.querySelectorAll('[data-marca-nombre]').forEach(l => { l.hidden = q && !l.dataset.marcaNombre.includes(q); });
       }
-      if (t.matches('[data-cliente]') && !pedido.registro) { pedido.cliente[t.dataset.cliente] = t.value; perfilActivo = null; pedido.intento = null; t.classList.remove('requerido'); if ($('#perfilMaestro')) $('#perfilMaestro').textContent = ''; guardarPedido(); consultarPerfilAlEscribir(); }
+      if (t.matches('[data-cliente]') && !pedido.registro) {
+        pedido.cliente[t.dataset.cliente] = t.value;
+        perfilActivo = null; limpiarRif(); pedido.intento = null;
+        t.classList.remove('requerido');
+        if ($('#perfilMaestro')) $('#perfilMaestro').textContent = '';
+        guardarPedido();
+        if (envioAnterior) consultarPerfilAlEscribir(); else { habilitarEnvioRif(); buscarRifAlEscribir(); }
+      }
     });
     document.addEventListener('keydown', e => {
       if (e.key === 'Enter' && e.target.id === 'responsableDesc') { e.preventDefault(); const k = $('#claveVendedor'); k && k.focus(); return; }
@@ -1268,7 +1381,7 @@
       try {
         const d = await PVLocal.leer('carrito');
         pedido = d ? { ...d, cliente: identificacionCliente(d.cliente) } : {items:{},cliente:{}};
-        perfilActivo = null;
+        perfilActivo = null; limpiarRif(); envioAnterior = false;
         actualizarContador(); if ($('#hojaCarrito').classList.contains('abierta')) renderCarrito();
       } catch (error) { /* Se conserva la copia en memoria. */ }
     });
