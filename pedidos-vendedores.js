@@ -5,6 +5,8 @@
   const avisoDocumento = VJ.TIENDA.avisoDocumento;
   let token = '',
     admin = false,
+    inventario = false,
+    estadoFiltro = '',
     ordenes = [],
     offset = 0,
     consulta = 0,
@@ -21,17 +23,22 @@
       timeStyle: 'short'
     });
   const datos = (o) => o.asignacion || {};
+  const borradores = new Map();
   function salir() {
     consulta++;
     token = '';
     admin = false;
+    inventario = false;
+    borradores.clear();
+    elegirEstado('');
+    $('githubPV').value = '';
     ordenes = [];
     seleccion = null;
     offset = 0;
     $('trabajoPV').hidden = true;
     $('accesoPV').hidden = false;
     $('clavePV').value = '';
-    for (const id of ['tablaPV', 'editorPV', 'detallePV', 'seleccionPV', 'cuentaPV', 'paginaPV'])
+    for (const id of ['tablaPV', 'editorPV', 'detallePV', 'seleccionPV', 'cuentaPV', 'paginaPV', 'totalesPV'])
       $(id).replaceChildren();
     $('filtrosPV').reset();
     $('detallePV').hidden = true;
@@ -47,24 +54,79 @@
     mensaje('');
     if (gestion) editor();
   }
+  const estadoOrden = o => o.situacion === 'Anulada' ? 'anulada' :
+    o.inventario?.revisado && o.inventario?.elaborado ? 'confirmado' : 'pendiente';
+  const etiquetas = { anulada: 'Anulada', confirmado: 'Confirmado', pendiente: 'Por confirmar' };
+  function elegirEstado(valor) {
+    estadoFiltro = valor;
+    $('estadosPV').querySelectorAll('[data-estado]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.estado === valor)));
+  }
+  function filaPedido(o, i) {
+    const a = datos(o), estado = estadoOrden(o);
+    const borrador = borradores.get(o.id);
+    if (borrador && borrador.version !== o.version) borradores.delete(o.id);
+    const control = borradores.get(o.id) || o.inventario || {};
+    const numero = borradores.get(o.id)?.factura ?? o.numeroFactura ?? '';
+    const editable = inventario && estado !== 'anulada';
+    const factura = editable ? `<input data-factura maxlength="80" aria-label="Número de factura" value="${esc(numero)}">` : esc(o.numeroFactura || '—');
+    const marca = (llave, etiqueta) => editable
+      ? `<input type="checkbox" data-marca="${llave}" aria-label="${etiqueta} ${esc(o.numero)}" ${control[llave] ? 'checked' : ''}>`
+      : control[llave] ? 'Sí' : '—';
+    return `<tr data-orden="${i}"><td>${esc(fecha(o.registrado_en))}</td><td>${esc(o.numero)}</td><td>${factura}</td><td>${esc(o.cliente.nombre)}<br>${esc(a.documento || 'Sin vincular')}</td><td>${esc(a.asesor || 'Sin vincular')}<br>${esc(a.zona || '—')}</td><td>${esc(a.diaVisita || 'Sin asignar')}</td><td>${etiquetas[estado]}</td><td>${dinero(o.totales.final)}</td><td>${marca('revisado','Revisado')}</td><td>${marca('elaborado','Elaborado')}</td><td><button class="btn" data-detalle="${i}">Ver orden</button>${editable ? '<button class="btn btn-azul" data-guardar>Guardar</button>' : ''}</td></tr>`;
+  }
+  function tablaTotales(dias) {
+    if (!dias.length) return '';
+    return `<h3>Total por fecha del pedido</h3><div class="pv-tabla"><table><thead><tr><th>Fecha</th><th>Pedidos vigentes</th><th>Total USD</th></tr></thead><tbody>${dias.map(d => `<tr><td>${esc(d.dia)}</td><td>${d.cantidad}</td><td>${dinero(d.centavos / 100)}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+  // El conector 2.0 ya limita cada consulta al vendedor autenticado.
+  // Durante la actualización, filtra todas sus páginas antes de calcular los totales.
+  async function listarAnterior(primera, f, seq) {
+    let lista = f.offset ? [] : primera.ordenes.slice();
+    for (let n = lista.length; n < primera.total; n += 40) {
+      if (seq !== consulta) return null;
+      const pagina = await api('listar', { ...f, offset: n });
+      lista.push(...pagina.ordenes);
+      if (pagina.ordenes.length < 40) break;
+    }
+    const norm = x => VJ.normTexto(String(x || '')).toUpperCase();
+    const doc = x => norm(x).replace(/[.\s-]/g, '');
+    const q = norm(f.buscar);
+    const filtrados = lista.filter(o => {
+      const a = datos(o);
+      return (!f.estado || estadoOrden(o) === f.estado) &&
+        (!f.visita || norm(a.diaVisita || 'Sin asignar') === norm(f.visita)) &&
+        (!q || [o.numero, o.numeroFactura, o.cliente.nombre, a.documento, a.codigo, a.asesor, a.zona].some(x => norm(x).includes(q)) || (doc(q) && doc(a.documento).includes(doc(q))));
+    });
+    const dias = new Map();
+    for (const o of filtrados) {
+      const d = dias.get(o.dia) || { dia: o.dia, centavos: 0, cantidad: 0 };
+      if (o.situacion !== 'Anulada') { d.cantidad++; d.centavos += Math.round(100 * o.totales.final); }
+      dias.set(o.dia, d);
+    }
+    return { total: filtrados.length, ordenes: filtrados.slice(f.offset, f.offset + 40), dias: [...dias.values()] };
+  }
   async function listar() {
     if (!token) return;
     const seq = ++consulta;
     mensaje('Consultando órdenes…');
+    ordenes = [];
+    seleccion = null;
+    for (const id of ['tablaPV', 'totalesPV', 'editorPV', 'seleccionPV']) $(id).replaceChildren();
+    $('paginacionPV').hidden = true;
     $('detallePV').hidden = true;
     try {
-      const r = await api('listar', {
-        desde: $('desdePV').value,
-        hasta: $('hastaPV').value,
-        asesor: $('asesorPV').value,
-        offset
-      });
+      const filtros = { desde: $('desdePV').value, hasta: $('hastaPV').value, asesor: $('asesorPV').value,
+        buscar: $('buscarPV').value.trim(), visita: $('visitaPV').value, estado: estadoFiltro, offset };
+      let r = await api('listar', filtros);
       if (seq !== consulta) return;
+      if (!Array.isArray(r.dias)) r = await listarAnterior(r, filtros, seq);
+      if (!r || seq !== consulta) return;
+      $('totalesPV').innerHTML = tablaTotales(r.dias);
       ordenes = r.ordenes;
       seleccion = null;
       $('editorPV').replaceChildren();
       $('tablaPV').innerHTML = ordenes.length
-        ? `<div class="pv-tabla"><table><thead><tr><th>Fecha</th><th>Orden</th><th>Cliente y documento</th><th>Vendedor de la factura</th><th>Zona</th><th>Estado</th><th>Total</th><th></th></tr></thead><tbody>${ordenes.map((o, i) => `<tr><td>${esc(fecha(o.registrado_en))}</td><td>${esc(o.numero)}</td><td>${esc(o.cliente.nombre)}<br>${esc(datos(o).documento || 'Sin vincular')}</td><td>${esc(datos(o).asesor || 'Sin vincular')}</td><td>${esc(datos(o).zona || '—')}</td><td>${esc(o.situacion)}</td><td>${dinero(o.totales.final)}</td><td><button class="btn" data-detalle="${i}">Ver orden</button></td></tr>`).join('')}</tbody></table></div>`
+        ? `<div class="pv-tabla"><table><thead><tr><th>Fecha</th><th>Orden</th><th>Factura</th><th>Cliente y documento</th><th>Vendedor y zona</th><th>Día de visita</th><th>Estado</th><th>Total</th><th>Revisado</th><th>Elaborado</th><th>Acciones</th></tr></thead><tbody>${ordenes.map(filaPedido).join('')}</tbody></table></div>`
         : '<p>No hay órdenes para esta consulta.</p>';
       $('seleccionPV').innerHTML =
         '<option value="">Selecciona una orden</option>' +
@@ -90,7 +152,7 @@
       c = o.cliente;
     $('detallePV').innerHTML = `<h2>Orden ${esc(o.numero)}</h2><dl class="pv-datos">
       <dt>Fecha</dt><dd>${esc(fecha(o.registrado_en))}</dd><dt>Estado</dt><dd>${esc(o.situacion)} · revisión ${o.version}</dd>
-      <dt>Cliente</dt><dd>${esc(c.nombre)}</dd><dt>Documento</dt><dd>${esc(a.documento || 'Sin vincular')}</dd><dt>Código</dt><dd>${esc(a.codigo || '—')}</dd>
+      <dt>Factura</dt><dd>${esc(o.numeroFactura || 'Pendiente')}</dd><dt>Día de visita</dt><dd>${esc(a.diaVisita || 'Sin asignar')}</dd><dt>Cliente</dt><dd>${esc(c.nombre)}</dd><dt>Documento</dt><dd>${esc(a.documento || 'Sin vincular')}</dd><dt>Código</dt><dd>${esc(a.codigo || '—')}</dd>
       <dt>Vendedor de la factura</dt><dd>${esc(a.asesor || 'Sin vincular')}</dd><dt>Zona</dt><dd>${esc(a.zona || '—')}</dd>
       ${[
         ['Teléfono', c.telefono],
@@ -196,13 +258,16 @@
   }
   function abrirPanel(cuenta) {
     admin = cuenta?.rol === 'admin';
+    inventario = admin || cuenta?.rol === 'inventario';
+    $('estadosPV').hidden = !cuenta;
+    $('accesoGithubPV').hidden = !inventario;
     $('clavePV').value = '';
     $('credencialPV').value = '';
     $('accesoPV').hidden = true;
     $('trabajoPV').hidden = false;
     $('cuentaPV').textContent = cuenta?.nombre || 'Acceso general';
     $('verGestion').hidden = !admin;
-    $('filtroAsesor').hidden = !admin;
+    $('filtroAsesor').hidden = !inventario;
     $('identificacionPV').hidden = Boolean(cuenta);
     $('credencialPV').disabled = Boolean(cuenta);
     $('paginacionPV').hidden = true;
@@ -262,9 +327,62 @@
     offset += 40;
     listar();
   };
-  $('tablaPV').onclick = (e) => {
-    const b = e.target.closest('[data-detalle]');
-    if (b) ver(ordenes[Number(b.dataset.detalle)]);
+  $('estadosPV').onclick = e => {
+    const boton = e.target.closest('[data-estado]');
+    if (!boton) return;
+    elegirEstado(boton.dataset.estado); offset = 0; listar();
+  };
+  const buscar = VJ.debounce(() => { offset = 0; listar(); }, 350);
+  $('buscarPV').oninput = buscar;
+  $('visitaPV').onchange = buscar;
+  function leerControl(fila, o) {
+    return { id: o.id, version: o.version, factura: fila.querySelector('[data-factura]').value.trim(),
+      revisado: fila.querySelector('[data-marca="revisado"]').checked, elaborado: fila.querySelector('[data-marca="elaborado"]').checked };
+  }
+  $('tablaPV').oninput = e => {
+    if (!e.target.matches('[data-factura]')) return;
+    const fila = e.target.closest('[data-orden]'), o = ordenes[Number(fila.dataset.orden)];
+    borradores.set(o.id, leerControl(fila, o));
+  };
+  $('tablaPV').onchange = e => {
+    const fila = e.target.closest('[data-orden]');
+    if (!fila || !e.target.matches('[data-marca]')) return;
+    const revisado = fila.querySelector('[data-marca="revisado"]'), elaborado = fila.querySelector('[data-marca="elaborado"]');
+    if (e.target === revisado && !revisado.checked) elaborado.checked = false;
+    if (elaborado.checked) revisado.checked = true;
+    const o = ordenes[Number(fila.dataset.orden)];
+    borradores.set(o.id, leerControl(fila, o));
+  };
+  $('tablaPV').onclick = async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const fila = b.closest('[data-orden]'), o = ordenes[Number(fila.dataset.orden)];
+    if (b.hasAttribute('data-detalle')) { ver(o); return; }
+    if (!inventario || !b.hasAttribute('data-guardar')) return;
+    const cred = token;
+    const pat = $('githubPV').value.trim() || VJ.almacen('sessionStorage').getItem('vj_token') || VJ.almacen('localStorage').getItem('vj_token');
+    if (!pat) { mensaje('Introduce el token de GitHub de Inventario.'); $('githubPV').focus(); return; }
+    const cambio = leerControl(fila, o);
+    if (cambio.revisado === !!o.inventario?.revisado && cambio.elaborado === !!o.inventario?.elaborado && cambio.factura === (o.numeroFactura || '')) {
+      mensaje('Esta orden ya tiene guardados esos valores.'); return;
+    }
+    fila.inert = true;
+    try {
+      mensaje('Guardando el control de inventario…');
+      const inicio = await api('prepararControl', cambio);
+      if (cred !== token) return;
+      if (!inicio.guardado) {
+        await PVInventario.guardarConstancia(inicio.firma, pat);
+        if (cred !== token) return;
+        await api('guardarControl', cambio);
+      }
+      if (cred !== token) return;
+      borradores.delete(o.id);
+      offset = 0; await listar();
+      if (cred === token) mensaje('Control de inventario guardado para ' + o.numero + '.');
+    } catch (err) {
+      if (cred === token) mensaje(err.message === 'Operación desconocida.' ? 'Actualiza la implementación de Apps Script a la versión 2.1 para guardar el control.' : err.message);
+    } finally { fila.inert = false; }
   };
   $('seleccionPV').onchange = editor;
   $('editorPV').onfocusin = (e) => {
@@ -288,7 +406,7 @@
           r.eventos
             .map(
               (v) =>
-                `<li>Revisión ${v.version} · ${esc(fecha(v.fecha))} · ${esc(v.accion)} · ${esc(v.actor)} ${esc(v.motivo || '')}</li>`
+                `<li>Revisión ${v.version} · ${esc(fecha(v.fecha))} · ${esc(v.accion)} · ${esc(v.actor)} ${esc(v.motivo || '')}${/^[a-f0-9]{64}$/.test(v.constancia || '') ? ` · <a href="https://github.com/Venejugosserver/CATALOGO-1/commits/registro-pedidos/registros/${v.constancia}.txt" target="_blank" rel="noopener">Registro en GitHub</a>` : ''}</li>`
             )
             .join('') +
           '</ol>';

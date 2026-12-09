@@ -123,3 +123,8 @@ h2 {
     overflow: visible;
   }
 }
+#estadosPV [aria-pressed="true"] { background: var(--azul); color: white; }
+#totalesPV table { width: auto; min-width: min(100%, 24rem); }
+#tablaPV input[type="checkbox"] { width: 1.25rem; height: 1.25rem; accent-color: var(--azul); }
+#tablaPV input[data-factura] { width: 9rem; }
+#accesoGithubPV { max-width: 34rem; }

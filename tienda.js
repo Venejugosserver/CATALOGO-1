@@ -27,7 +27,7 @@
   const precios = new Map(); // id → resultado de VJ.precioFinal (caché)
 
   const estado = { q: '', cat: '', marcas: new Set(), min: '', max: '', desc: 0, disp: false, orden: 'relevancia', pag: 1, promo: '', ofertas: false };
-  let pedido = { items: {}, cliente: { nombre: '', telefono: '', direccion: '', nota: '' } };
+  let pedido = { items: {}, cliente: {} };
   let avisosPedido = [];
 
   /* ---------- Carga de datos ---------- */
@@ -532,6 +532,71 @@
   }
 
   /* ---------- Pedido (carrito) ---------- */
+  function identificacionCliente(c = {}) {
+    return { asesor: c.asesor || '', documento: c.documento || '', codigo: c.codigo || '' };
+  }
+  let directorio, perfilActivo, peticionPerfil, modoAnterior = false;
+  function cargarDirectorio() {
+    if (!directorio) directorio = VJ.conector('pv.asesores', {}, 90000).then(r => r.asesores).catch(async error => {
+      // Los catálogos ya desplegados siguen tomando pedidos durante la actualización de Apps Script.
+      const ping = await VJ.conector('ping', {});
+      if (ping.version === '2.0') { modoAnterior = true; return []; }
+      directorio = null;
+      throw error;
+    }).catch(error => { directorio = null; throw error; });
+    return directorio;
+  }
+  const clavePerfil = c => JSON.stringify([c.asesor, c.documento, c.codigo]);
+  async function verificarPerfil(c) {
+    const clave = clavePerfil(c);
+    if (perfilActivo?.clave === clave) return perfilActivo.perfil;
+    if (peticionPerfil?.clave !== clave) {
+      const consulta = VJ.conector('pv.perfil', identificacionCliente(c)).then(r => {
+        if (clavePerfil(pedido.cliente) === clave) perfilActivo = { clave, perfil: r.perfil };
+        return r.perfil;
+      }).finally(() => { if (peticionPerfil?.clave === clave) peticionPerfil = null; });
+      peticionPerfil = { clave, consulta };
+    }
+    return peticionPerfil.consulta;
+  }
+  async function mostrarPerfil() {
+    const c = identificacionCliente(pedido.cliente), clave = clavePerfil(c), salida = $('#perfilMaestro');
+    if (!salida || modoAnterior) return;
+    salida.textContent = '';
+    if (!c.asesor || c.documento.trim().length < 5 || !c.codigo.trim()) return;
+    salida.textContent = 'Buscando el perfil…';
+    try {
+      const p = await verificarPerfil(c);
+      if (clavePerfil(pedido.cliente) === clave && salida.isConnected)
+        salida.textContent = [p.nombre, p.documento, p.asesor, p.zona, p.diaVisita].filter(Boolean).join(' · ');
+    } catch (e) {
+      if (clavePerfil(pedido.cliente) === clave && salida.isConnected) salida.textContent = e.message;
+    }
+  }
+  const consultarPerfilAlEscribir = VJ.debounce(mostrarPerfil, 450);
+  async function prepararPerfil() {
+    const selector = $('[data-cliente="asesor"]');
+    if (!selector) return;
+    try {
+      const lista = await cargarDirectorio();
+      if (!selector.isConnected) return;
+      if (modoAnterior) {
+        selector.closest('label').hidden = true;
+        $('#perfilMaestro').textContent = 'El conector actual verifica el perfil y muestra el vendedor al enviar el pedido.';
+        return;
+      }
+      selector.replaceChildren(new Option('Selecciona tu vendedor', ''));
+      for (const nombre of lista) selector.add(new Option(nombre, nombre));
+      selector.value = pedido.cliente.asesor || '';
+      if (!selector.value && pedido.cliente.asesor) {
+        pedido.cliente.asesor = ''; perfilActivo = null; guardarPedido();
+      }
+      selector.disabled = false;
+      mostrarPerfil();
+    } catch (e) {
+      if (selector.isConnected) $('#perfilMaestro').textContent = e.message;
+    }
+  }
   function guardarPedido() {
     const vacio = !pedido.registro && !Object.keys(pedido.items).length && !Object.values(pedido.cliente).some(Boolean) && !pedido.descPedido;
     return PVLocal.guardar('carrito', vacio ? null : pedido).then(() => {
@@ -546,8 +611,11 @@
     try {
       const legado = local.getItem(CLAVE_PEDIDO);
       const d = await PVLocal.leer('carrito') || JSON.parse(legado || 'null');
-      if (d && d.items) pedido = {...d, cliente: {...pedido.cliente,...d.cliente}};
-      if (legado && d) await guardarPedido();
+      if (d && d.items) {
+        pedido = { ...d, cliente: identificacionCliente(d.cliente) };
+        if (legado || (!d.registro && ['telefono','nombre','direccion','nota'].some(k => k in (d.cliente || {}))))
+          await guardarPedido();
+      }
       const cola = local.getItem('vj_prepedidos_pendientes');
       anteriores = await PVLocal.leer('anteriores') || JSON.parse(cola || '[]');
       if (cola) { await PVLocal.guardar('anteriores',anteriores); local.removeItem('vj_prepedidos_pendientes'); }
@@ -646,7 +714,7 @@
       const { pr, dv, unitC } = precioLinea(p, it);
       return { id: p.id, codigo: p.codigo, producto: p.producto, marca: p.marca, unidad: p.unidad, q, precioBase: pr.base, descCatalogo: pr.descuento, precioCatalogo: pr.finalC / 100, dv, precioFinal: unitC / 100, totalLinea: unitC * q / 100 };
     });
-    return { lineas, totales: totales(), descPedido: VJ.limitarDescuento(pedido.descPedido || 0), tasa: tasa ? { tasa: tasa.tasa, fecha: tasa.fecha } : null, cliente: { ...pedido.cliente }, vendedor: pedido.vendedor || null };
+    return { lineas, totales: totales(), descPedido: VJ.limitarDescuento(pedido.descPedido || 0), tasa: tasa ? { tasa: tasa.tasa, fecha: tasa.fecha } : null, cliente: { ...identificacionCliente(pedido.cliente), nombre: perfilActivo?.clave === clavePerfil(pedido.cliente) ? perfilActivo.perfil.nombre : '' }, vendedor: pedido.vendedor || null };
   }
   const bsDe = (usd, s) => s.tasa ? VJ.dineroBs(VJ.bolivares(usd, s.tasa.tasa)) : '';
   const fechaLarga = iso => { try { return new Date(iso).toLocaleString('es-VE', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
@@ -748,14 +816,14 @@
       </div>`;
     }).join('') + `
       <div style="margin-top:16px">
-        <label class="campo"><span>Documento del cliente (RIF o cédula)</span><input data-cliente="documento" maxlength="30" value="${esc(pedido.cliente.documento || '')}" placeholder="Documento registrado en el maestro" autocomplete="off"></label>
+        <label class="campo"><span>Vendedor asignado</span><select data-cliente="asesor" disabled><option value="">Cargando vendedores…</option></select></label>
         <label class="campo"><span>Código del cliente</span><input data-cliente="codigo" maxlength="100" value="${esc(pedido.cliente.codigo || '')}" autocomplete="off"></label>
+        <label class="campo"><span>RIF o cédula del cliente</span><input data-cliente="documento" maxlength="30" value="${esc(pedido.cliente.documento || '')}" placeholder="Documento registrado en el maestro" autocomplete="off"></label>
+        <p id="perfilMaestro" role="status"></p>
         <p class="nota">${AVISO_DOCUMENTO}</p>
         <div id="estadoEnvioPV" role="status" aria-live="polite"></div>
-        <label class="campo"><span>Teléfono</span><input data-cliente="telefono" type="tel" value="${esc(pedido.cliente.telefono)}" autocomplete="tel" placeholder="0414-0000000"></label>
-        <label class="campo"><span>Dirección de entrega</span><input data-cliente="direccion" value="${esc(pedido.cliente.direccion)}" autocomplete="street-address" placeholder="Calle, casa, punto de referencia"></label>
-        <label class="campo"><span>Nota (opcional)</span><textarea data-cliente="nota" placeholder="Indicaciones para tu pedido">${esc(pedido.cliente.nota)}</textarea></label>
       </div>`;
+    prepararPerfil();
     const bloq = !vendedorDesbloqueado;
     const tope = vendedorDesbloqueado ? vendedorDesbloqueado.maxDescuento : TIENDA.topeClavePanel;
     pie.innerHTML = `<div class="desc-pedido${bloq ? ' bloqueado' : ''}">
@@ -807,16 +875,19 @@
     const btn = document.querySelector('[data-vendedor="registrar"]');
     if (btn) btn.disabled = true;
     try {
+      await cargarDirectorio();
+      if (!modoAnterior && !c.asesor) throw new Error('Selecciona el vendedor asignado al cliente.');
+      const perfil = modoAnterior ? null : await verificarPerfil(c);
       const descuento = sn.lineas.some(l => l.dv>0) || sn.descPedido>0;
       const credencial = descuento ? '<label class="campo"><span>Acceso privado del asesor o de administración para autorizar el descuento</span><input type="password" id="pvAutorizar" autocomplete="off"></label>' : '';
       let token = '';
-      const ok = await dialogo(`<h2>Enviar pedido al vendedor</h2><p>Documento ${esc(c.documento)} · ${sn.lineas.length} producto(s) · ${dinero(sn.totales.final)}</p><p>${AVISO_DOCUMENTO}</p>${credencial}`,'Confirmar envío', d => {token=d.querySelector('#pvAutorizar')?.value.trim() || '';});
+      const ok = await dialogo(`<h2>Enviar pedido al vendedor</h2>${perfil ? `<p>${esc(perfil.nombre)} · ${esc(perfil.asesor)}</p>` : ''}<p>Documento ${esc(c.documento)} · ${sn.lineas.length} producto(s) · ${dinero(sn.totales.final)}</p><p>${AVISO_DOCUMENTO}</p>${credencial}`,'Confirmar envío', d => {token=d.querySelector('#pvAutorizar')?.value.trim() || '';});
       if (!ok) return;
       if (descuento && !token) throw new Error('Indica el acceso privado que autoriza el descuento.');
       pedido.intento = pedido.intento || crypto.randomUUID();
       await guardarPedido();
       estado.textContent = 'Verificando el perfil y registrando el pedido…';
-      const {orden} = await VJ.conector('pv.registrar',{pedido:{id:pedido.intento,lineas:sn.lineas,descPedido:sn.descPedido,tasa:sn.tasa,cliente:c},documento:c.documento,codigo:c.codigo,token},60000);
+      const {orden} = await VJ.conector('pv.registrar',{pedido:{id:pedido.intento,lineas:sn.lineas,descPedido:sn.descPedido,tasa:sn.tasa},documento:c.documento,codigo:c.codigo,...(modoAnterior ? {} : {asesor:c.asesor}),token},60000);
       pedido.registro = orden; vendedorDesbloqueado = null;
       if (pedido.anterior) {
         anteriores = anteriores.filter(r=>r.id!==pedido.anterior);
@@ -830,7 +901,7 @@
     if (!r || !confirm('¿Recuperar las cantidades de este pedido para verificar el perfil y los precios actuales?')) return;
     const items={};
     for (const l of r.lineas || []) items[l.id]={q:l.q,firma:VJ.firmaProducto(l),nombre:l.producto,precioC:VJ.centavos(l.precioCatalogo),dv:l.dv,dvActivo:l.dv>0};
-    pedido={items,cliente:{...r.cliente},descPedido:r.descPedido||0,vendedor:r.vendedor,anterior:r.id};
+    pedido={items,cliente:identificacionCliente({...r.cliente,...r.asignacion}),descPedido:r.descPedido||0,vendedor:r.vendedor,anterior:r.id};
     reconciliarPedido(); renderCarrito(); actualizarContador();
   }
   async function desbloquearVendedor() {
@@ -1045,7 +1116,7 @@
       if (ped) {
         const a = ped.dataset.pedido;
         if (a === 'reenviar') recuperarAnterior(pedido.registro || anteriores[0]);
-        if (a === 'nuevo' && confirm('¿Empezar un pedido nuevo? El prepedido registrado ya no se mostrará aquí (queda en el registro central).')) { pedido = { items: {}, cliente: { nombre: '', telefono: '', direccion: '', nota: '' }, vendedor: null, registro: null, descPedido: 0 }; avisosPedido = []; guardarPedido(); actualizarContador(); renderCarrito(); renderListado(); }
+        if (a === 'nuevo' && confirm('¿Empezar un pedido nuevo? El prepedido registrado ya no se mostrará aquí (queda en el registro central).')) { pedido = { items: {}, cliente: {}, vendedor: null, registro: null, descPedido: 0 }; avisosPedido = []; guardarPedido(); actualizarContador(); renderCarrito(); renderListado(); }
         if (a === 'vaciar' && confirm('¿Vaciar todo el pedido?')) { pedido.items = {}; pedido.intento = null; pedido.anterior = null; pedido.descPedido = 0; pedido.vendedor = null; vendedorDesbloqueado = null; avisosPedido = []; guardarPedido(); actualizarContador(); renderCarrito(); renderListado(); }
         if (a === 'copiar') navigator.clipboard?.writeText(textoPedido()).then(() => aviso('Pedido copiado. Pégalo en tu chat.'), () => aviso('No se pudo copiar.'));
         if (a === 'imagen') descargarPedido(ped);
@@ -1113,7 +1184,7 @@
         const q = VJ.normTexto(t.value);
         t.parentElement.querySelectorAll('[data-marca-nombre]').forEach(l => { l.hidden = q && !l.dataset.marcaNombre.includes(q); });
       }
-      if (t.matches('[data-cliente]') && !pedido.registro) { pedido.cliente[t.dataset.cliente] = t.value; t.classList.remove('requerido'); guardarPedido(); }
+      if (t.matches('[data-cliente]') && !pedido.registro) { pedido.cliente[t.dataset.cliente] = t.value; perfilActivo = null; pedido.intento = null; t.classList.remove('requerido'); if ($('#perfilMaestro')) $('#perfilMaestro').textContent = ''; guardarPedido(); consultarPerfilAlEscribir(); }
     });
     document.addEventListener('keydown', e => {
       if (e.key === 'Enter' && e.target.id === 'responsableDesc') { e.preventDefault(); const k = $('#claveVendedor'); k && k.focus(); return; }
@@ -1196,7 +1267,8 @@
       if (e.key !== 'vj_pedido_revision' || registrando) return;
       try {
         const d = await PVLocal.leer('carrito');
-        pedido = d || {items:{},cliente:{}};
+        pedido = d ? { ...d, cliente: identificacionCliente(d.cliente) } : {items:{},cliente:{}};
+        perfilActivo = null;
         actualizarContador(); if ($('#hojaCarrito').classList.contains('abierta')) renderCarrito();
       } catch (error) { /* Se conserva la copia en memoria. */ }
     });

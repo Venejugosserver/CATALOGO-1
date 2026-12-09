@@ -1,4 +1,4 @@
-/* El archivo original se procesa en memoria. Solo se envían los cinco campos del vínculo. */
+/* El archivo original se procesa en memoria. Solo se envían los campos de asignación y visita. */
 (() => {
   const $ = (id) => document.getElementById(id);
   const norma = (v) =>
@@ -36,6 +36,7 @@
       const cab = tabla.findIndex((r) => columnas.every((c) => r.some((v) => norma(v) === c)));
       if (cab < 0) throw new Error('Faltan columnas. Se necesitan ' + columnas.join(', ') + '.');
       const cols = columnas.map((c) => tabla[cab].findIndex((v) => norma(v) === c));
+      const visita = tabla[cab].findIndex(v => norma(v) === 'DIA DE VISITA');
       const vistos = new Set(),
         filas = [];
       let sinCodigo = 0;
@@ -47,7 +48,7 @@
           throw new Error('Documento repetido o perfil incompleto en la fila ' + (cab + i + 2) + '.');
         vistos.add(doc);
         if (!codigo || codigo === '0') sinCodigo++;
-        filas.push({ documento: doc, codigo, nombre, zona, asesor });
+        filas.push({ documento: doc, codigo, nombre, zona, asesor, diaVisita: norma(r[visita]) });
       });
       if (!filas.length) throw new Error('La hoja está vacía.');
       if (turno !== lectura) return;
@@ -57,7 +58,8 @@
         filas.length +
           ' perfiles · ' +
           sinCodigo +
-          ' sin código habilitado. La carga reemplazará el maestro activo.'
+          ' sin código habilitado. La carga reemplazará el maestro activo.' +
+          (visita < 0 ? ' Este archivo no contiene DIA DE VISITA.' : '')
       );
     } catch (error) {
       if (turno === lectura) mensaje(error.message);
