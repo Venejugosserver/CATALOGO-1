@@ -77,7 +77,7 @@ Cada precio muestra su equivalente en bolívares con la tasa BCV que publica el 
 
 ## Pedidos vendedores y maestro de clientes
 
-El catálogo registra las órdenes por documento y código del cliente. Toma la zona y el vendedor de la factura de la columna **ASESOR ACTUAL** del maestro. El panel **Pedidos vendedores** muestra las órdenes por fecha. Cada asesor tiene acceso a las suyas. Administración puede consultar todo el historial, revisar cambios, editar y anular.
+El cliente busca su RIF en el carrito, verifica el nombre que devuelve el maestro y confirma al vendedor antes de enviar el pedido. Toma la zona y el vendedor de la factura de la columna **ASESOR ACTUAL** del maestro. El panel **Pedidos vendedores** muestra las órdenes por fecha. Cada asesor tiene acceso a las suyas. Administración puede consultar todo el historial, revisar cambios, editar y anular.
 
 El maestro se carga desde **Inventario → Maestro de clientes**. El archivo original se lee en el navegador y únicamente se transmiten el RIF, código, cliente, zona y asesor. El servidor cifra los perfiles y los pedidos antes de guardarlos. Los comprobantes que el usuario exporta contienen los datos visibles de la orden.
 
