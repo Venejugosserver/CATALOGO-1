@@ -1142,8 +1142,7 @@
         const err = d.querySelector('#errorAcceso'), inp = d.querySelector('#claveAcceso');
         if (Date.now() < esperaAdmin) { err.textContent = `Demasiados intentos. Espera ${Math.ceil((esperaAdmin - Date.now()) / 1000)} segundos.`; return; }
         const k = inp.value.toUpperCase().replace(/\s+/g, '');
-        const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(k)))].map(b => b.toString(16).padStart(2, '0')).join('');
-        if (h === TIENDA.hashClaveAcceso) {
+        if (await VJ.esClaveAcceso(k)) {
           try { sessionStorage.setItem('vj_paso_admin', '1'); sessionStorage.setItem('vj_admin_k', k); } catch (x) {}
           d.querySelector('#entrarAdmin').textContent = 'Entrando…';
           location.href = 'admin.html';

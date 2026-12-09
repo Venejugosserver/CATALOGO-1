@@ -371,6 +371,7 @@
     return null;
   }
   const hashTexto = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
+  const esClaveAcceso = async clave => (await hashTexto(String(clave || '').toUpperCase().replace(/\s+/g, ''))) === TIENDA.hashClaveAcceso;
   const esClavePanel = async clave => (await hashTexto(String(clave || '').toUpperCase().replace(/\s+/g, ''))) === TIENDA.hashClavePanel;
   /* ---------- Conector con el panel administrativo (Apps Script) ---------- */
   const urlConector = () => String((global.VJ_CONECTOR && global.VJ_CONECTOR.url) || '').trim();
@@ -456,7 +457,7 @@
     normalizarPromociones, estadoPromo, promosActivas, indicePromos, hoyISO,
     precioFinal, estadoStock, normalizarEspeciales, especialesComoPromos, normalizarVendedores,
     normalizarTasa, bolivares, dineroBs, diasDesde, extraerTasa,
-    conector, urlConector, consultarTasaEnVivo, esClavePanel,
+    conector, urlConector, consultarTasaEnVivo, esClavePanel, esClaveAcceso,
     hashClaveVendedor, nuevaSal, identificarVendedor, precioConVendedor, ITER_VENDEDOR, terminosBusqueda, textoIndexable, shaGitBlob, debounce, almacen
   };
 })(window);

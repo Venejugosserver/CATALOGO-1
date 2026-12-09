@@ -276,11 +276,12 @@ input, select, textarea { font-size: 16px; }
 .tarjeta.agotado .foto img { opacity: .45; filter: grayscale(.6); }
 .foto {
   position: relative; aspect-ratio: 1 / 1; background: var(--blanco);
-  display: grid; place-items: center; border: 0; padding: 10px; cursor: pointer; width: 100%;
+  flex: none; min-height: 0; overflow: hidden; border: 0; padding: 0; cursor: pointer; width: 100%;
   border-bottom: 1px solid var(--linea);
 }
-.foto img { width: 100%; height: 100%; object-fit: contain; }
-.foto .placeholder { width: 100%; height: 100%; }
+.foto > img, .foto > .placeholder, .esp-foto > img, .esp-foto > .placeholder {
+  position: absolute; inset: 0; width: 100%; height: 100%; padding: 10px; object-fit: contain;
+}
 .insignia-desc {
   position: absolute; top: 8px; left: 8px; z-index: 1;
   background: var(--rojo); color: var(--blanco); font-weight: 800; font-size: 13px;
@@ -377,8 +378,9 @@ input, select, textarea { font-size: 16px; }
 
 /* ---------- Detalle de producto ---------- */
 .detalle { display: grid; gap: 18px; }
-.galeria-principal { aspect-ratio: 1; background: var(--blanco); border: 1px solid var(--linea); border-radius: var(--radio); display: grid; place-items: center; padding: 14px; position: relative; }
-.galeria-principal img { width: 100%; height: 100%; object-fit: contain; }
+.galeria-principal { aspect-ratio: 1; background: var(--blanco); border: 1px solid var(--linea); border-radius: var(--radio); position: relative; }
+#fotoGrande { position: absolute; inset: 14px; }
+#fotoGrande > img, #fotoGrande > .placeholder { width: 100%; height: 100%; object-fit: contain; }
 .miniaturas { display: flex; gap: 8px; margin-top: 8px; overflow-x: auto; }
 .miniaturas button { width: 62px; height: 62px; flex-shrink: 0; border-radius: 10px; border: 2px solid var(--linea); background: var(--blanco); padding: 4px; cursor: pointer; }
 .miniaturas button[aria-current="true"] { border-color: var(--azul); }
@@ -752,8 +754,7 @@ dialog.consent::backdrop { background: rgba(4, 14, 60, .62); backdrop-filter: bl
 }
 .esp-slide.sale { transform: translateX(-28px); }
 .esp-slide.activa { opacity: 1; transform: none; visibility: visible; transition: opacity .6s var(--ease), transform .6s var(--ease), visibility 0s; }
-.esp-foto { aspect-ratio: 1; background: #fff; border: 1px solid var(--linea); border-radius: 12px; padding: 10px; cursor: pointer; display: grid; place-items: center; width: 100%; }
-.esp-foto img, .esp-foto svg { width: 100%; height: 100%; object-fit: contain; }
+.esp-foto { position: relative; aspect-ratio: 1; background: #fff; border: 1px solid var(--linea); border-radius: 12px; overflow: hidden; padding: 0; cursor: pointer; width: 100%; }
 .esp-info { display: flex; flex-direction: column; gap: 6px; min-width: 0; align-items: flex-start; }
 .esp-kicker { font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--rojo-700); }
 .esp-fila { display: flex; align-items: center; gap: 12px; }
