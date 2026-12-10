@@ -329,16 +329,19 @@ if (require.main === module)
     const { call, admin } = entorno();
     const c = { documento: 'J-00000001-0', codigo: 'PRIVADO', nombre: 'Cliente de prueba',
       asesor: 'Vendedor Norte', zona: 'Zona privada', diaVisita: 'lunes' };
-    const importar = asesor => call({ accion: 'pv.maestro', token: admin,
-      filas: [{ ...c, asesor }, { ...c, documento: 'J0000000101', codigo: '0', nombre: 'Sucursal de prueba' }] });
+    const importar = (asesor, otros = []) => call({ accion: 'pv.maestro', token: admin,
+      filas: [{ ...c, asesor }, { ...c, documento: 'J0000000101', codigo: '0', nombre: 'Sucursal de prueba' }, ...otros] });
     importar(c.asesor);
     const buscar = documento => call({ accion: 'pv.perfilRif', documento }).perfil;
     const perfil = buscar(' j 00.000.001-0 ');
+    assert.deepEqual(buscar('00.000.001-0'), perfil);
     assert.equal(perfil.nombre, c.nombre);
     assert.equal(perfil.asesor, c.asesor);
     assert.deepEqual(Object.keys(perfil).sort(), ['asesor', 'confirmacion', 'habilitado', 'nombre']);
     assert.equal(perfil.habilitado, true);
     assert.equal(buscar('J0000000101').habilitado, false);
+    assert.equal(buscar('0000000101').habilitado, false);
+    assert.throws(() => buscar('V000000010'), /No encontramos/);
     assert.throws(() => buscar('J0000'));
     assert.throws(() => buscar('J000000019'), /No encontramos/);
     const solicitud = { accion: 'pv.registrarRif', documento: c.documento,
@@ -351,12 +354,19 @@ if (require.main === module)
     importar('Vendedor Sur');
     assert.throws(() => call(solicitud), /asignación del maestro cambió/);
     const confirmada = { ...solicitud, confirmacion: buscar(c.documento).confirmacion };
-    const recibo = call(confirmada).orden;
+    const recibo = call({ ...confirmada, documento: '00.000.001-0' }).orden;
+    assert.equal(recibo.cliente.documento, 'J000000010');
+    assert.equal(recibo.asignacion.diaVisita, 'LUNES');
     assert.equal(recibo.cliente.nombre, c.nombre);
     assert.equal(recibo.asignacion.asesor, 'Vendedor Sur');
     assert.ok(!JSON.stringify(recibo).includes('PRIVADO'));
-    importar('Vendedor Oeste');
+    importar('Vendedor Oeste', [{ ...c, documento: 'V000000010', nombre: 'Otro perfil' }]);
+    assert.throws(() => buscar('000000010'), /Agrega la letra/);
+    assert.equal(buscar('V000000010').nombre, 'Otro perfil');
+    assert.throws(() => call({ ...confirmada, documento: '000000010', pedido: { ...confirmada.pedido, id: crypto.randomUUID() } }), /Agrega la letra/);
+    assert.throws(() => call({ ...confirmada, documento: 'V000000010' }), /otro perfil/);
     assert.equal(call(confirmada).orden.id, recibo.id);
+    assert.equal(call({ ...confirmada, documento: '000000010' }).orden.id, recibo.id);
     assert.throws(() => call({ ...confirmada, documento: 'J0000000101' }));
     assert.equal(call({ accion: 'pv.listar', token: admin }).total, 1);
   });
