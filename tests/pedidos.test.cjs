@@ -32,6 +32,9 @@ function entorno() {
     insertColumnsAfter(i, n) {
       this.columnas += n;
     }
+    deleteRows(i, n) {
+      this.filas.splice(i - 1, n);
+    }
     appendRow(r) {
       this.filas.push(Array.from(r));
     }
@@ -41,6 +44,11 @@ function entorno() {
         getValues: () =>
           Array.from({ length: n }, (_, i) => Array.from({ length: k }, (_, j) => leer(i, j))),
         getValue: () => leer(0, 0),
+        clearContent: () => {
+          for (let i = 0; i < n; i++)
+            for (let j = 0; j < k; j++)
+              if (this.filas[f - 1 + i]) this.filas[f - 1 + i][c - 1 + j] = '';
+        },
         setValues: (rs) =>
           rs.forEach((r, i) => {
             this.filas[f - 1 + i] ??= [];
@@ -51,7 +59,11 @@ function entorno() {
             findNext: () => {
               const i = this.filas.slice(f - 1, f - 1 + n).findIndex((r) => r[c - 1] === t);
               return i < 0 ? null : { getRow: () => f + i };
-            }
+            },
+            findAll: () =>
+              this.filas
+                .slice(f - 1, f - 1 + n)
+                .flatMap((r, i) => (r[c - 1] === t ? [{ getRow: () => f + i }] : []))
           })
         })
       };
@@ -90,10 +102,19 @@ function entorno() {
     { id: 1, precio: 2.22, stock: 30, producto: 'Producto ficticio', marca: 'Prueba' },
     { id: 587, precio: 0, stock: 10 }
   ];
+  const memoria = new Map();
+  const cacheDoble = {
+    get: (k) => (memoria.has(k) ? memoria.get(k) : null),
+    getAll: (ks) => Object.fromEntries(ks.filter((k) => memoria.has(k)).map((k) => [k, memoria.get(k)])),
+    put: (k, v) => memoria.set(k, String(v)),
+    putAll: (o) => Object.entries(o).forEach(([k, v]) => memoria.set(k, String(v))),
+    remove: (k) => memoria.delete(k)
+  };
   const ctx = vm.createContext({
     Utilities: util,
     PropertiesService: { getScriptProperties: () => keyStore },
-    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    CacheService: { getScriptCache: () => cacheDoble },
+    LockService: { getScriptLock: () => ({ waitLock() {}, tryLock: () => true, releaseLock() {} }) },
     SpreadsheetApp: { getActiveSpreadsheet: () => libro, flush() {} },
     UrlFetchApp: {
       fetchAll: (urls) =>
@@ -105,7 +126,7 @@ function entorno() {
   });
   for (const f of ['pedidos-servidor/Cifrado.gs', 'pedidos-servidor/Pedidos.gs', 'conector.gs'])
     vm.runInContext(fs.readFileSync(path.join(raiz, f), 'utf8'), ctx, { filename: f });
-  return { call: (d) => ctx.pvAccion(d), admin, hojas, ctx };
+  return { call: (d) => ctx.pvAccion(d), admin, hojas, ctx, memoria, productosPrueba };
 }
 module.exports = { entorno };
 if (require.main === module)
@@ -214,7 +235,8 @@ if (require.main === module)
 
 if (require.main === module)
   test('Consulta por documento, filtros completos y confirmación del inventario con constancia', () => {
-    const { call, admin, ctx } = entorno();
+    const { call, admin, ctx, productosPrueba } = entorno();
+    productosPrueba[0].stock = 10000;
     const inventario = crypto.randomBytes(32).toString('hex');
     ctx.PropertiesService.getScriptProperties().setProperty('PV_INVENTARIO', inventario);
     const perfil = { documento: 'V-00000001-5', codigo: '001', nombre: 'Cliente único',
@@ -337,4 +359,263 @@ if (require.main === module)
     assert.equal(call(confirmada).orden.id, recibo.id);
     assert.throws(() => call({ ...confirmada, documento: 'J0000000101' }));
     assert.equal(call({ accion: 'pv.listar', token: admin }).total, 1);
+  });
+
+if (require.main === module)
+  test('Analítica mensual, caché, aislamiento de vendedor y conteo único de clientes', () => {
+    const { call, admin, ctx } = entorno();
+    const hoy = new Date(Date.now() - 4 * 3600000).toISOString().slice(0, 10);
+    const mes = hoy.slice(0, 7);
+    const fin = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).getUTCDate();
+    const desde = `${mes}-01`, hasta = `${mes}-${String(fin).padStart(2, '0')}`;
+    const perfiles = [
+      { documento: 'J-10000001-1', codigo: 'C1', nombre: 'Cliente Uno', asesor: 'Asesor A', zona: 'Z1', diaVisita: 'Lunes' },
+      { documento: 'J-10000002-2', codigo: 'C2', nombre: 'Cliente Dos', asesor: 'Asesor A', zona: 'Z1', diaVisita: 'Martes' },
+      { documento: 'J-10000003-3', codigo: 'C3', nombre: 'Cliente Tres', asesor: 'Asesor B', zona: 'Z2', diaVisita: 'Miércoles' }
+    ];
+    call({ accion: 'pv.maestro', token: admin, filas: perfiles });
+    const vA = call({ accion: 'pv.acceso', token: admin, asesor: 'Asesor A', tope: 0 }).token;
+    const vB = call({ accion: 'pv.acceso', token: admin, asesor: 'Asesor B', tope: 0 }).token;
+    const o1 = call({ accion: 'pv.registrar', documento: 'J-10000001-1', codigo: 'C1', pedido: { id: crypto.randomUUID(), lineas: [{ id: 1, q: 2 }] } }).orden;
+    call({ accion: 'pv.registrar', documento: 'J-10000001-1', codigo: 'C1', pedido: { id: crypto.randomUUID(), lineas: [{ id: 1, q: 1 }] } });
+    call({ accion: 'pv.registrar', documento: 'J-10000002-2', codigo: 'C2', pedido: { id: crypto.randomUUID(), lineas: [{ id: 1, q: 3 }] } });
+    const o4 = call({ accion: 'pv.registrar', documento: 'J-10000003-3', codigo: 'C3', pedido: { id: crypto.randomUUID(), lineas: [{ id: 1, q: 1 }] } }).orden;
+    call({ accion: 'pv.anular', token: admin, id: o4.id, version: 1, motivo: 'Anulación de prueba' });
+
+    const global = call({ accion: 'pv.analitica', token: admin, desde, hasta });
+    assert.equal(global.totales.pedidos, 3);
+    assert.equal(global.totales.clientes, 2);
+    assert.equal(global.totales.anulados, 1);
+    assert.equal(global.totales.centavos, 6 * 222);
+    assert.equal(global.asesores.length, 2);
+    assert.equal(global.asesores[0].asesor, 'Asesor A');
+    assert.equal(global.asesores[0].clientes, 2);
+
+    // Un vendedor solo ve su propia analítica aunque envíe otro asesor.
+    const soloB = call({ accion: 'pv.analitica', token: vB, desde, hasta, asesor: 'Asesor A' });
+    assert.equal(soloB.totales.pedidos, 0);
+    assert.equal(soloB.totales.anulados, 1);
+    const soloA = call({ accion: 'pv.analitica', token: vA, desde, hasta });
+    assert.equal(soloA.totales.pedidos, 3);
+
+    // Al editar una orden se invalida la caché de ese día.
+    call({ accion: 'pv.editar', token: admin, id: o1.id, version: 1, motivo: 'Más unidades', lineas: [{ id: 1, q: 4 }] });
+    const actualizado = call({ accion: 'pv.analitica', token: admin, desde, hasta });
+    assert.equal(actualizado.totales.centavos, 8 * 222);
+  });
+
+if (require.main === module)
+  test('Escalabilidad para 600 personas haciendo pedidos, reintentos de conector y analítica', async () => {
+    const { call, admin, ctx, hojas, productosPrueba } = entorno();
+    productosPrueba[0].stock = 10000;
+    for (let id = 1000; id < 1750; id++)
+      productosPrueba.push({ id, precio: 3.5, stock: 500, producto: 'Item ' + id, marca: 'Prueba' });
+    let fetches = 0;
+    const origFetchAll = ctx.UrlFetchApp.fetchAll;
+    ctx.UrlFetchApp.fetchAll = (urls) => { fetches++; return origFetchAll(urls); };
+
+    const asesores = Array.from({ length: 15 }, (_, i) => `Asesor ${String(i + 1).padStart(2, '0')}`);
+    const diasVisita = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+    const maestro = Array.from({ length: 3800 }, (_, i) => ({
+      documento: `J${String(100000000 + i)}`,
+      codigo: `COD${i + 1}`,
+      nombre: `Comercio ${i + 1}`,
+      asesor: asesores[i % asesores.length],
+      zona: `Zona ${(i % 8) + 1}`,
+      diaVisita: diasVisita[i % diasVisita.length]
+    }));
+    const tMaestro = performance.now();
+    const imp = call({ accion: 'pv.maestro', token: admin, filas: maestro });
+    const msMaestro = performance.now() - tMaestro;
+    assert.equal(imp.total, 3800);
+
+    // 600 clientes distintos hacen un pedido cada uno + prueba de reintento idempotente.
+    const tInicio = performance.now();
+    const tiempos = [];
+    const ids = [];
+    for (let i = 0; i < 600; i++) {
+      const id = crypto.randomUUID();
+      ids.push(id);
+      const t0 = performance.now();
+      const r = call({
+        accion: 'pv.registrar',
+        documento: maestro[i].documento,
+        codigo: maestro[i].codigo,
+        pedido: { id, lineas: [{ id: 1, q: (i % 5) + 1 }] }
+      });
+      tiempos.push(performance.now() - t0);
+      assert.equal(r.orden.numero, `PV-${String(i + 1).padStart(6, '0')}`);
+    }
+    const ms600 = performance.now() - tInicio;
+    tiempos.sort((a, b) => a - b);
+    const p95 = tiempos[Math.floor(tiempos.length * 0.95)];
+
+    // La caché del catálogo evita re-descargar JSON en cada pedido (1 sola descarga para 600 pedidos).
+    assert.equal(fetches, 1);
+    assert.equal(hojas.PV_Ordenes.getLastRow(), 601);
+
+    // Reintento del mismo intento UUID no duplica ni cambia número de orden.
+    const dup = call({
+      accion: 'pv.registrar',
+      documento: maestro[0].documento,
+      codigo: maestro[0].codigo,
+      pedido: { id: ids[0], lineas: [{ id: 1, q: 1 }] }
+    });
+    assert.equal(dup.orden.numero, 'PV-000001');
+    assert.equal(hojas.PV_Ordenes.getLastRow(), 601);
+
+    // Prueba de concurrencia: 600 personas enviando a la vez con límite de 30 ejecuciones simultáneas y OCUPADO.
+    let enVuelo = 0, maxVuelo = 0, rechazados = 0, llamadas = 0;
+    const timersCtx = vm.createContext({
+      window: { VJ_CONECTOR: { url: 'https://script.google.com/macros/s/test/exec' } },
+      crypto: globalThis.crypto,
+      AbortController,
+      setTimeout,
+      clearTimeout,
+      fetch: async (_url, opts) => {
+        llamadas++;
+        const cuerpo = JSON.parse(opts.body);
+        if (enVuelo >= 30) {
+          rechazados++;
+          return { status: 429, json: async () => ({ ok: false, error: 'Service invoked too many times simultaneously' }) };
+        }
+        enVuelo++;
+        if (enVuelo > maxVuelo) maxVuelo = enVuelo;
+        await new Promise((r) => setTimeout(r, 2));
+        try {
+          if (llamadas % 17 === 0) return { status: 200, json: async () => ({ ok: false, error: 'OCUPADO: reintenta' }) };
+          const res = call(cuerpo);
+          return { status: 200, json: async () => res };
+        } finally {
+          enVuelo--;
+        }
+      }
+    });
+    vm.runInContext(fs.readFileSync(path.join(raiz, 'comun.js'), 'utf8'), timersCtx);
+    const lote = Array.from({ length: 600 }, (_, k) =>
+      timersCtx.window.VJ.conector('pv.registrar', {
+        documento: maestro[600 + k].documento,
+        codigo: maestro[600 + k].codigo,
+        pedido: { id: crypto.randomUUID(), lineas: [{ id: 1, q: 1 }] }
+      }, 60000)
+    );
+    const resLote = await Promise.all(lote);
+    assert.equal(resLote.length, 600);
+    assert.ok(rechazados > 0, 'Debe ejercitar el rechazo por concurrencia >30');
+    assert.equal(hojas.PV_Ordenes.getLastRow(), 1201);
+
+    // Analítica fría y caliente sobre 1200 órdenes (600 + 600).
+    const hoy = new Date(Date.now() - 4 * 3600000).toISOString().slice(0, 10);
+    const mes = hoy.slice(0, 7);
+    const fin = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0)).getUTCDate();
+    const hastaMes = `${mes}-${String(fin).padStart(2, '0')}`;
+    const tCold = performance.now();
+    const aCold = call({ accion: 'pv.analitica', token: admin, desde: `${mes}-01`, hasta: hastaMes });
+    const msCold = performance.now() - tCold;
+    const tWarm = performance.now();
+    const aWarm = call({ accion: 'pv.analitica', token: admin, desde: `${mes}-01`, hasta: hastaMes });
+    const msWarm = performance.now() - tWarm;
+    assert.equal(aCold.totales.pedidos, 1200);
+    assert.equal(aCold.totales.clientes, 1200);
+    assert.equal(aWarm.totales.pedidos, 1200);
+    assert.equal(aCold.asesores.length, 15);
+
+    // Listado optimizado (página 1 de 1200 y búsqueda filtrada).
+    const tList = performance.now();
+    const l1 = call({ accion: 'pv.listar', token: admin, offset: 0 });
+    const msList = performance.now() - tList;
+    assert.equal(l1.total, 1200);
+    assert.equal(l1.ordenes.length, 40);
+    const lFilt = call({ accion: 'pv.listar', token: admin, visita: 'Lunes' });
+    assert.ok(lFilt.total > 150);
+
+    console.log(
+      `[Escalabilidad] Maestro 3800: ${msMaestro.toFixed(0)}ms | 600 pedidos secuenciales: ${ms600.toFixed(0)}ms (p95=${p95.toFixed(2)}ms) | ` +
+      `600 simultáneos en comun.js (maxVuelo=30, reintentos=${rechazados}) ok | Analítica 1200 fría=${msCold.toFixed(1)}ms, caché=${msWarm.toFixed(1)}ms | Listar=${msList.toFixed(1)}ms`
+    );
+  });
+
+if (require.main === module)
+  test('Hoja PV_Stock descontable: descuento al enviar, rollback, devolución, edición y refresco', () => {
+    const { call, admin, hojas, ctx, productosPrueba } = entorno();
+    productosPrueba[0].stock = 10;
+    productosPrueba.push({ id: 2, precio: 5, stock: 4, producto: 'Segundo producto', marca: 'Prueba' });
+    const perfil = { documento: 'J-77777777-0', codigo: 'STK1', nombre: 'Cliente Stock', asesor: 'Asesor A', zona: 'Z1' };
+    call({ accion: 'pv.maestro', token: admin, filas: [perfil] });
+
+    // Stock inicial sincronizado en PV_Stock y expuesto por pv.stock.
+    const st0 = call({ accion: 'pv.stock' }).stock;
+    assert.equal(st0[1], 10);
+    assert.equal(st0[2], 4);
+    assert.ok(hojas.PV_Stock && hojas.PV_Stock.getLastRow() === 4);
+
+    // Primer pedido descuenta 6 de id=1 y 2 de id=2.
+    const id1 = crypto.randomUUID();
+    const r1 = call({
+      accion: 'pv.registrar',
+      documento: perfil.documento,
+      codigo: perfil.codigo,
+      pedido: { id: id1, lineas: [{ id: 1, q: 6 }, { id: 2, q: 2 }] }
+    });
+    assert.equal(r1.stock[1], 4);
+    assert.equal(r1.stock[2], 2);
+    assert.equal(call({ accion: 'pv.stock' }).stock[1], 4);
+
+    // Reintento idempotente con el mismo UUID no vuelve a descontar.
+    const dup = call({
+      accion: 'pv.registrar',
+      documento: perfil.documento,
+      codigo: perfil.codigo,
+      pedido: { id: id1, lineas: [{ id: 1, q: 6 }, { id: 2, q: 2 }] }
+    });
+    assert.equal(dup.orden.numero, r1.orden.numero);
+    assert.equal(call({ accion: 'pv.stock' }).stock[1], 4);
+
+    // Pedido donde línea 1 sí alcanza (2 <= 4) pero línea 2 excede (3 > 2): rechaza atómicamente sin descontar nada.
+    assert.throws(
+      () => call({
+        accion: 'pv.registrar',
+        documento: perfil.documento,
+        codigo: perfil.codigo,
+        pedido: { id: crypto.randomUUID(), lineas: [{ id: 1, q: 2 }, { id: 2, q: 3 }] }
+      }),
+      /Stock insuficiente/
+    );
+    assert.equal(call({ accion: 'pv.stock' }).stock[1], 4);
+    assert.equal(call({ accion: 'pv.stock' }).stock[2], 2);
+
+    // Editar orden: baja id=1 de 6→3 (devuelve 3, queda 7) y sube id=2 de 2→4 (consume 2, queda 0).
+    call({
+      accion: 'pv.editar',
+      token: admin,
+      id: id1,
+      version: 1,
+      motivo: 'Ajuste de cantidades',
+      lineas: [{ id: 1, q: 3 }, { id: 2, q: 4 }]
+    });
+    assert.equal(call({ accion: 'pv.stock' }).stock[1], 7);
+    assert.equal(call({ accion: 'pv.stock' }).stock[2], 0);
+
+    // Anular devuelve todo al stock disponible (7→10, 0→4).
+    call({ accion: 'pv.anular', token: admin, id: id1, version: 2, motivo: 'Cliente canceló' });
+    assert.equal(call({ accion: 'pv.stock' }).stock[1], 10);
+    assert.equal(call({ accion: 'pv.stock' }).stock[2], 4);
+
+    // Nuevo pedido de 3 unidades; cambio de foto/descripción (sin cambiar stock en precios.json) NO borra el descuento.
+    const id2 = crypto.randomUUID();
+    call({ accion: 'pv.registrar', documento: perfil.documento, codigo: perfil.codigo, pedido: { id: id2, lineas: [{ id: 1, q: 3 }] } });
+    productosPrueba[0].producto = 'Producto foto nueva';
+    const refNoReset = ctx.pvRefrescarStock('', false);
+    assert.equal(refNoReset.sincronizado, false);
+    assert.equal(call({ accion: 'pv.stock' }).stock[1], 7);
+
+    // Publicación de nuevo inventario en precios.json (cambia stock 10→25) sí reinicia PV_Stock a 25.
+    productosPrueba[0].stock = 25;
+    const refReset = ctx.pvRefrescarStock('', false);
+    assert.equal(refReset.sincronizado, true);
+    assert.equal(call({ accion: 'pv.stock' }).stock[1], 25);
+
+    // Anular orden del ciclo anterior NO infla el nuevo stock de 25.
+    call({ accion: 'pv.anular', token: admin, id: id2, version: 1, motivo: 'Cancelación tardía' });
+    assert.equal(call({ accion: 'pv.stock' }).stock[1], 25);
   });
