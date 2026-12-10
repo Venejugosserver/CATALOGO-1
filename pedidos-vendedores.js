@@ -449,13 +449,25 @@
     const boton = e.currentTarget.querySelector('[type="submit"]');
     boton.disabled = true;
     try {
-      if (entrada && await VJ.esClaveAcceso(clave)) {
+      const esGeneral = entrada && await VJ.esClaveAcceso(clave);
+      if (esGeneral && !VJ.urlConector()) {
         if (intento === consulta) abrirPanel(null);
         return;
       }
-      if (!/^[a-f0-9]{64}$/i.test(clave))
+      if (!clave || clave.length < 6 || clave.length > 128) {
+        if (esGeneral) { if (intento === consulta) abrirPanel(null); return; }
         throw new Error(entrada ? 'Clave de entrada incorrecta.' : 'Introduce el acceso privado emitido para tu cuenta.');
-      const cuenta = await VJ.conector('pv.sesion', { token: clave }, 65000);
+      }
+      let cuenta;
+      try {
+        cuenta = await VJ.conector('pv.sesion', { token: clave }, 65000);
+      } catch (e) {
+        if (esGeneral && /Acceso privado no válido/i.test(e.message)) {
+          if (intento === consulta) abrirPanel(null);
+          return;
+        }
+        throw e;
+      }
       if (intento !== consulta) return;
       token = clave;
       abrirPanel(cuenta);
