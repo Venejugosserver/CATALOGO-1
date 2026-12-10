@@ -45,6 +45,7 @@ function doPost(e) {
       case 'tasa': exigirClave(datos.clave); return respuesta(guardarTasa(datos.tasa));
       case 'historial': pvSesion(datos.clave, true); return respuesta(leerHistorial(datos.desde, datos.hasta));
       case 'verificar': exigirClave(datos.clave); return respuesta({ ok: true });
+      case 'refrescarStock': exigirClave(datos.clave); return respuesta(pvRefrescarStock(datos.commit, false));
       default: return respuesta({ ok: false, error: 'acción desconocida' });
     }
   } catch (err) {

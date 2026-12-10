@@ -37,13 +37,29 @@
     return { data: await r.json(), fecha: r.headers.get('last-modified') };
   }
 
+  function aplicarStockEnVivo(mapa) {
+    if (!mapa || typeof mapa !== 'object') return;
+    for (const [idTxt, cant] of Object.entries(mapa)) {
+      const p = porId.get(Number(idTxt)), n = Number(cant);
+      if (p && Number.isFinite(n) && n >= 0) p.stock = Math.floor(n);
+    }
+  }
+  async function refrescarStockEnVivo() {
+    if (!VJ.urlConector()) return;
+    try {
+      const r = await VJ.conector('pv.stock', {}, 12000);
+      aplicarStockEnVivo(r.stock);
+    } catch (e) { /* mantiene el stock local si el conector no responde */ }
+  }
   async function cargarDatos() {
-    const [rp, rpr, resp, rven, rtasa] = await Promise.allSettled([cargarJSON(TIENDA.archivoProductos), cargarJSON(TIENDA.archivoPromociones), cargarJSON(TIENDA.archivoEspeciales), cargarJSON(TIENDA.archivoVendedores), cargarJSON(TIENDA.archivoTasa)]);
+    const pStock = VJ.urlConector() ? VJ.conector('pv.stock', {}, 12000) : Promise.resolve(null);
+    const [rp, rpr, resp, rven, rtasa, rstock] = await Promise.allSettled([cargarJSON(TIENDA.archivoProductos), cargarJSON(TIENDA.archivoPromociones), cargarJSON(TIENDA.archivoEspeciales), cargarJSON(TIENDA.archivoVendedores), cargarJSON(TIENDA.archivoTasa), pStock]);
     if (rp.status !== 'fulfilled') throw rp.reason;
     const { productos: lista } = VJ.normalizarInventario(rp.value.data);
     productos = lista;
     porId.clear(); textoBusq.clear();
     for (const p of productos) { porId.set(p.id, p); textoBusq.set(p.id, VJ.textoIndexable(p)); }
+    if (rstock.status === 'fulfilled' && rstock.value && rstock.value.stock) aplicarStockEnVivo(rstock.value.stock);
     promos = rpr.status === 'fulfilled' ? VJ.normalizarPromociones(rpr.value.data) : [];
     especiales = resp.status === 'fulfilled' ? VJ.normalizarEspeciales(resp.value.data).filter(e => porId.has(e.producto)) : [];
     vendedores = rven.status === 'fulfilled' ? VJ.normalizarVendedores(rven.value.data).filter(v => v.activo && v.hash && v.sal) : [];
@@ -982,18 +998,23 @@
       const identidad = envioAnterior
         ? { codigo: c.codigo, ...(modoAnterior ? {} : { asesor: c.asesor }) }
         : { vendedorConfirmado: true, confirmacion: confirmacionRif };
-      const {orden} = await VJ.conector(envioAnterior ? 'pv.registrar' : 'pv.registrarRif', {
+      const {orden, stock} = await VJ.conector(envioAnterior ? 'pv.registrar' : 'pv.registrarRif', {
         pedido: { id: pedido.intento, lineas: sn.lineas, descPedido: sn.descPedido, tasa: sn.tasa },
         documento: c.documento, ...identidad, token
-      }, 60000);
+      }, 150000);
+      aplicarStockEnVivo(stock);
       pedido.registro = orden; vendedorDesbloqueado = null;
       if (pedido.anterior) {
         anteriores = anteriores.filter(r=>r.id!==pedido.anterior);
         await PVLocal.guardar('anteriores',anteriores).catch(()=>{});
       }
-      await guardarPedido(); renderCarrito(); actualizarContador();
+      await guardarPedido(); renderCarrito(); actualizarContador(); renderListado();
     } catch(e) {
       estado.textContent = e.message; aviso(e.message);
+      if (/Stock insuficiente/i.test(e.message)) {
+        await refrescarStockEnVivo();
+        reconciliarPedido(); renderCarrito(); actualizarContador(); renderListado();
+      }
       if (!envioAnterior && /asignación del maestro cambió|pendiente de activación|No encontramos ese RIF/i.test(e.message)) {
         limpiarRif(); buscarPorRif();
       }

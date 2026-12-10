@@ -11,7 +11,40 @@
     offset = 0,
     consulta = 0,
     seleccion = null,
-    productos = null;
+    productos = null,
+    vista = 'analitica',
+    asesorSel = '',
+    nombresAsesores = [],
+    statsAsesores = new Map(),
+    totalesMes = { pedidos: 0, clientes: 0, centavos: 0, anulados: 0 },
+    mesStats = '',
+    mesCargado = '',
+    consultaAnalitica = 0,
+    mes = mesDe(new Date());
+  function mesDe(f) {
+    const [y, m] = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Caracas', year: 'numeric', month: '2-digit' })
+      .format(f).split('-').map(Number);
+    return { y, m };
+  }
+  const hoyCaracas = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Caracas' }).format(new Date());
+  const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+  const DIAS_CORTOS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+  const normDia = (x) => VJ.normTexto(String(x || '')).toUpperCase();
+  // 1 = lunes … 7 = domingo; 0 = sin asignar
+  const numVisita = (texto) => DIAS.findIndex((d) => normDia(d) === normDia(texto)) + 1;
+  const numFecha = (iso) => {
+    const [y, m, d] = String(iso).split('-').map(Number);
+    return ((new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7) + 1;
+  };
+  const chipDia = (texto) => {
+    const n = numVisita(texto);
+    return `<span class="pv-dia dia-${n}">${esc(n ? DIAS[n - 1] : 'Sin asignar')}</span>`;
+  };
+  const iniciales = (n) => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
+  const montoCorto = (c) => {
+    const usd = c / 100;
+    return usd >= 10000 ? '$' + (usd / 1000).toLocaleString('es-VE', { maximumFractionDigits: 1 }) + 'k' : dinero(usd);
+  };
   const mensaje = (t) => {
     $('mensajePV').textContent = t;
   };
@@ -35,24 +68,39 @@
     ordenes = [];
     seleccion = null;
     offset = 0;
+    asesorSel = '';
+    nombresAsesores = [];
+    statsAsesores = new Map();
+    totalesMes = { pedidos: 0, clientes: 0, centavos: 0, anulados: 0 };
+    mesStats = '';
+    mesCargado = '';
+    consultaAnalitica++;
+    mes = mesDe(new Date());
     $('trabajoPV').hidden = true;
     $('accesoPV').hidden = false;
     $('clavePV').value = '';
-    for (const id of ['tablaPV', 'editorPV', 'detallePV', 'seleccionPV', 'cuentaPV', 'paginaPV', 'totalesPV'])
+    $('filtroVendedoresPV').value = '';
+    for (const id of ['tablaPV', 'editorPV', 'detallePV', 'seleccionPV', 'cuentaPV', 'paginaPV', 'totalesPV', 'vendedoresPV', 'kpisPV', 'calendarioPV', 'semanaPV', 'semanaClPV', 'leyendaPV', 'mesPV', 'mesLateralPV', 'asesorActivoPV'])
       $(id).replaceChildren();
     $('filtrosPV').reset();
+    colorVisita();
     $('detallePV').hidden = true;
     mensaje('');
   }
-  function panel(gestion) {
-    if (gestion && !admin) return;
-    $('gestionPV').hidden = !gestion;
-    $('listadoPV').hidden = gestion;
+  function panel(nombre) {
+    if (nombre === true) nombre = 'gestion';
+    if (nombre === false) nombre = 'listado';
+    if (nombre === 'gestion' && !admin) return;
+    vista = nombre;
+    $('gestionPV').hidden = nombre !== 'gestion';
+    $('listadoPV').hidden = nombre !== 'listado';
+    $('analiticaPV').hidden = nombre !== 'analitica';
     $('detallePV').hidden = true;
-    $('verListado').setAttribute('aria-current', gestion ? 'false' : 'page');
-    $('verGestion').setAttribute('aria-current', gestion ? 'page' : 'false');
+    $('verAnalitica').setAttribute('aria-current', nombre === 'analitica' ? 'page' : 'false');
+    $('verListado').setAttribute('aria-current', nombre === 'listado' ? 'page' : 'false');
+    $('verGestion').setAttribute('aria-current', nombre === 'gestion' ? 'page' : 'false');
     mensaje('');
-    if (gestion) editor();
+    if (nombre === 'gestion') editor();
   }
   const estadoOrden = o => o.situacion === 'Anulada' ? 'anulada' :
     o.inventario?.revisado && o.inventario?.elaborado ? 'confirmado' : 'pendiente';
@@ -72,11 +120,11 @@
     const marca = (llave, etiqueta) => editable
       ? `<input type="checkbox" data-marca="${llave}" aria-label="${etiqueta} ${esc(o.numero)}" ${control[llave] ? 'checked' : ''}>`
       : control[llave] ? 'Sí' : '—';
-    return `<tr data-orden="${i}"><td>${esc(fecha(o.registrado_en))}</td><td>${esc(o.numero)}</td><td>${factura}</td><td>${esc(o.cliente.nombre)}<br>${esc(a.documento || 'Sin vincular')}</td><td>${esc(a.asesor || 'Sin vincular')}<br>${esc(a.zona || '—')}</td><td>${esc(a.diaVisita || 'Sin asignar')}</td><td>${etiquetas[estado]}</td><td>${dinero(o.totales.final)}</td><td>${marca('revisado','Revisado')}</td><td>${marca('elaborado','Elaborado')}</td><td><button class="btn" data-detalle="${i}">Ver orden</button>${editable ? '<button class="btn btn-azul" data-guardar>Guardar</button>' : ''}</td></tr>`;
+    return `<tr data-orden="${i}" class="dia-${numFecha(o.dia || String(o.registrado_en).slice(0, 10))}"><td>${esc(fecha(o.registrado_en))}</td><td>${esc(o.numero)}</td><td>${factura}</td><td>${esc(o.cliente.nombre)}<br>${esc(a.documento || 'Sin vincular')}</td><td>${esc(a.asesor || 'Sin vincular')}<br>${esc(a.zona || '—')}</td><td>${chipDia(a.diaVisita)}</td><td>${etiquetas[estado]}</td><td>${dinero(o.totales.final)}</td><td>${marca('revisado','Revisado')}</td><td>${marca('elaborado','Elaborado')}</td><td><button class="btn" data-detalle="${i}">Ver orden</button>${editable ? '<button class="btn btn-azul" data-guardar>Guardar</button>' : ''}</td></tr>`;
   }
   function tablaTotales(dias) {
     if (!dias.length) return '';
-    return `<h3>Total por fecha del pedido</h3><div class="pv-tabla"><table><thead><tr><th>Fecha</th><th>Pedidos vigentes</th><th>Total USD</th></tr></thead><tbody>${dias.map(d => `<tr><td>${esc(d.dia)}</td><td>${d.cantidad}</td><td>${dinero(d.centavos / 100)}</td></tr>`).join('')}</tbody></table></div>`;
+    return `<h3>Total por fecha del pedido</h3><div class="pv-tabla"><table><thead><tr><th>Fecha</th><th>Pedidos vigentes</th><th>Total USD</th></tr></thead><tbody>${dias.map(d => `<tr class="dia-${numFecha(d.dia)}"><td>${esc(d.dia)} <span class="pv-dia dia-${numFecha(d.dia)}">${DIAS_CORTOS[numFecha(d.dia) - 1]}</span></td><td>${d.cantidad}</td><td>${dinero(d.centavos / 100)}</td></tr>`).join('')}</tbody></table></div>`;
   }
   // El conector 2.0 ya limita cada consulta al vendedor autenticado.
   // Durante la actualización, filtra todas sus páginas antes de calcular los totales.
@@ -142,7 +190,7 @@
       $('prevPV').disabled = !offset;
       $('nextPV').disabled = offset + ordenes.length >= r.total;
       $('paginacionPV').hidden = false;
-      mensaje('');
+      if ($('mensajePV').textContent === 'Consultando órdenes…') mensaje('');
     } catch (e) {
       if (seq === consulta) mensaje(e.message);
     }
@@ -152,7 +200,7 @@
       c = o.cliente;
     $('detallePV').innerHTML = `<h2>Orden ${esc(o.numero)}</h2><dl class="pv-datos">
       <dt>Fecha</dt><dd>${esc(fecha(o.registrado_en))}</dd><dt>Estado</dt><dd>${esc(o.situacion)} · revisión ${o.version}</dd>
-      <dt>Factura</dt><dd>${esc(o.numeroFactura || 'Pendiente')}</dd><dt>Día de visita</dt><dd>${esc(a.diaVisita || 'Sin asignar')}</dd><dt>Cliente</dt><dd>${esc(c.nombre)}</dd><dt>Documento</dt><dd>${esc(a.documento || 'Sin vincular')}</dd><dt>Código</dt><dd>${esc(a.codigo || '—')}</dd>
+      <dt>Factura</dt><dd>${esc(o.numeroFactura || 'Pendiente')}</dd><dt>Día de visita</dt><dd>${chipDia(a.diaVisita)}</dd><dt>Cliente</dt><dd>${esc(c.nombre)}</dd><dt>Documento</dt><dd>${esc(a.documento || 'Sin vincular')}</dd><dt>Código</dt><dd>${esc(a.codigo || '—')}</dd>
       <dt>Vendedor de la factura</dt><dd>${esc(a.asesor || 'Sin vincular')}</dd><dt>Zona</dt><dd>${esc(a.zona || '—')}</dd>
       ${[
         ['Teléfono', c.telefono],
@@ -247,6 +295,8 @@
         codigo: $('codigoPV').value
       });
       if (cred !== token) return;
+      mesStats = '';
+      mesCargado = '';
       panel(false);
       await listar();
       mensaje('Orden ' + r.orden.situacion.toLowerCase() + ' · revisión ' + r.orden.version + '.');
@@ -256,13 +306,123 @@
       botones.forEach((b) => (b.disabled = false));
     }
   }
+  function rangoMes({ y, m }) {
+    const fin = new Date(Date.UTC(y, m, 0)).getUTCDate(), mm = String(m).padStart(2, '0');
+    return { desde: `${y}-${mm}-01`, hasta: `${y}-${mm}-${String(fin).padStart(2, '0')}`, fin };
+  }
+  function nombreMes({ y, m }) {
+    return new Intl.DateTimeFormat('es-VE', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 15)));
+  }
+  const claveAnalitica = () => `${mes.y}-${mes.m}|${normDia(asesorSel)}`;
+  function colorVisita() {
+    const v = $('visitaPV').value;
+    if (!v) { delete $('visitaPV').dataset.dia; $('visitaPV').className = ''; return; }
+    const n = numVisita(v);
+    $('visitaPV').dataset.dia = String(n);
+    $('visitaPV').className = 'dia-' + n;
+  }
+  function renderVendedores() {
+    $('mesLateralPV').textContent = nombreMes(mes);
+    $('filtroVendedoresPV').closest('.pv-buscar-vendedor').hidden = !inventario;
+    if (!inventario) {
+      const n = $('cuentaPV').textContent || 'Mi cuenta', s = statsAsesores.values().next().value || { pedidos: 0, clientes: 0, centavos: 0 };
+      $('vendedoresPV').innerHTML = `<li><button type="button" class="pv-vendedor" aria-pressed="true" disabled><span class="pv-avatar">${esc(iniciales(n))}</span><b>${esc(n)}</b><small>${dinero(s.centavos / 100)} · ${s.pedidos} ped · ${s.clientes} cl</small><i style="--w:100%"></i></button></li>`;
+      return;
+    }
+    const q = normDia($('filtroVendedoresPV').value), mapa = new Map();
+    for (const n of nombresAsesores) mapa.set(normDia(n), { asesor: n, pedidos: 0, clientes: 0, centavos: 0 });
+    for (const [k, s] of statsAsesores) mapa.set(k, s);
+    const lista = [...mapa.values()]
+      .filter((a) => !q || normDia(a.asesor).includes(q))
+      .sort((a, b) => b.centavos - a.centavos || b.pedidos - a.pedidos || a.asesor.localeCompare(b.asesor));
+    const maxC = Math.max(1, ...lista.map((a) => a.centavos));
+    const todos = `<li><button type="button" class="pv-vendedor" data-todos="1" data-asesor="" aria-pressed="${!asesorSel}"><span class="pv-avatar">ALL</span><b>Todos los vendedores</b><small>${dinero(totalesMes.centavos / 100)} · ${totalesMes.pedidos} ped · ${totalesMes.clientes} cl</small><i style="--w:100%"></i></button></li>`;
+    const items = lista.map((a) => {
+      const activo = normDia(asesorSel) === normDia(a.asesor), pct = a.centavos ? Math.max(4, Math.round((a.centavos * 100) / maxC)) : 0;
+      return `<li><button type="button" class="pv-vendedor" data-asesor="${esc(a.asesor)}" aria-pressed="${activo}"><span class="pv-avatar">${esc(iniciales(a.asesor))}</span><b>${esc(a.asesor)}</b><small>${dinero(a.centavos / 100)} · ${a.pedidos} ped · ${a.clientes} cl</small><i style="--w:${pct}%"></i></button></li>`;
+    }).join('');
+    $('vendedoresPV').innerHTML = (!q ? todos : '') + (items || '<li><small>Sin vendedores coincidentes.</small></li>');
+  }
+  function renderAnalitica(data) {
+    const { desde, fin } = rangoMes(mes), hoy = hoyCaracas(), t = data.totales;
+    $('mesPV').textContent = nombreMes(mes);
+    $('asesorActivoPV').textContent = asesorSel || (inventario ? 'Todos los vendedores' : $('cuentaPV').textContent);
+    $('leyendaPV').innerHTML = DIAS.map((d, i) => `<span class="pv-dia dia-${i + 1}">${esc(d)}</span>`).join('');
+    const diasActivos = data.dias.filter((d) => d.pedidos > 0).length;
+    const promPed = t.pedidos ? dinero(t.centavos / 100 / t.pedidos) : '$0,00';
+    const promDia = diasActivos ? dinero(t.centavos / 100 / diasActivos) : '$0,00';
+    const pedPorCl = t.clientes ? (t.pedidos / t.clientes).toFixed(1) + ' ped./cliente' : 'Sin registros';
+    $('kpisPV').innerHTML = [
+      ['Monto del mes', dinero(t.centavos / 100), t.pedidos ? `Prom. ${promPed} / pedido` : 'Sin ventas'],
+      ['Toma de pedidos', t.pedidos.toLocaleString('es-VE'), t.anulados ? `${t.anulados} anulado(s)` : 'Vigentes del mes'],
+      ['Clientes atendidos', t.clientes.toLocaleString('es-VE'), pedPorCl],
+      ['Días con movimiento', `${diasActivos} / ${fin}`, diasActivos ? `Prom. ${promDia} / día` : 'Sin actividad']
+    ].map(([et, v, sub], i) => `<article class="pv-kpi" style="--i:${i}"><span>${et}</span><b>${v}</b><small>${esc(sub)}</small></article>`).join('');
+    const porDia = new Map(data.dias.map((d) => [d.dia, d]));
+    const maxDia = Math.max(0, ...data.dias.map((d) => d.centavos));
+    const cabecera = DIAS_CORTOS.map((d, i) => `<div class="pv-cal-dsem dia-${i + 1}">${d}</div>`);
+    const huecos = Array.from({ length: numFecha(desde) - 1 }, (_, i) => `<div class="pv-cal-dia vacio dia-${i + 1}" aria-hidden="true"></div>`);
+    const mm = String(mes.m).padStart(2, '0');
+    const celdas = Array.from({ length: fin }, (_, i) => {
+      const n = i + 1, iso = `${mes.y}-${mm}-${String(n).padStart(2, '0')}`, ds = numFecha(iso);
+      const info = porDia.get(iso) || { pedidos: 0, clientes: 0, centavos: 0, anulados: 0 };
+      const calor = maxDia ? (info.centavos / maxDia).toFixed(3) : '0';
+      const cuerpo = info.pedidos
+        ? `<span class="monto">${esc(montoCorto(info.centavos))}</span><span class="det">${info.pedidos} ped · ${info.clientes} cl</span>`
+        : `<span class="sin">${info.anulados ? info.anulados + ' anul.' : '—'}</span>`;
+      return `<button type="button" class="pv-cal-dia dia-${ds}${iso === hoy ? ' hoy' : ''}" data-fecha="${iso}" style="--calor:${calor};--i:${n}" aria-label="${iso}: ${info.pedidos} pedidos, ${info.clientes} clientes, ${dinero(info.centavos / 100)}"><span class="num">${n}</span>${cuerpo}</button>`;
+    });
+    $('calendarioPV').innerHTML = [...cabecera, ...huecos, ...celdas].join('');
+    const sem = Array.from({ length: 7 }, () => ({ centavos: 0, pedidos: 0, clientesDia: 0 }));
+    for (const d of data.dias) {
+      const s = sem[numFecha(d.dia) - 1];
+      s.centavos += d.centavos;
+      s.pedidos += d.pedidos;
+      s.clientesDia += d.clientes;
+    }
+    const maxSC = Math.max(1, ...sem.map((s) => s.centavos)), maxSP = Math.max(1, ...sem.map((s) => s.pedidos));
+    $('semanaPV').innerHTML = sem.map((s, i) => `<div class="pv-barra dia-${i + 1}"><span>${DIAS[i]}</span><div class="pv-barra-v"><i style="--w:${s.centavos ? Math.max(2, Math.round((s.centavos * 100) / maxSC)) : 0}%"></i></div><b>${esc(dinero(s.centavos / 100))}</b></div>`).join('');
+    $('semanaClPV').innerHTML = sem.map((s, i) => `<div class="pv-barra dia-${i + 1}"><span>${DIAS[i]}</span><div class="pv-barra-v"><i style="--w:${s.pedidos ? Math.max(2, Math.round((s.pedidos * 100) / maxSP)) : 0}%"></i></div><b>${s.clientesDia} cl · ${s.pedidos} ped</b></div>`).join('');
+    renderVendedores();
+  }
+  async function cargarAnalitica() {
+    if (!token) return;
+    const seq = ++consultaAnalitica, clave = `${mes.y}-${mes.m}`, { desde, hasta } = rangoMes(mes);
+    try {
+      const pVista = api('analitica', { desde, hasta, ...(inventario && asesorSel ? { asesor: asesorSel } : {}) });
+      const pGlobal = inventario && asesorSel && mesStats !== clave ? api('analitica', { desde, hasta }) : null;
+      const [vistaData, globalData] = await Promise.all([pVista, pGlobal]);
+      if (seq !== consultaAnalitica) return;
+      const baseStats = globalData || (!asesorSel ? vistaData : null);
+      if (baseStats) {
+        statsAsesores = new Map(baseStats.asesores.map((a) => [normDia(a.asesor), a]));
+        totalesMes = baseStats.totales;
+        mesStats = clave;
+      } else if (!inventario) {
+        statsAsesores = new Map(vistaData.asesores.map((a) => [normDia(a.asesor), a]));
+        totalesMes = vistaData.totales;
+      }
+      mesCargado = claveAnalitica();
+      renderAnalitica(vistaData);
+    } catch (err) {
+      if (seq === consultaAnalitica) {
+        mensaje(err.message === 'Operación desconocida.'
+          ? 'Actualiza Pedidos.gs en Google Apps Script para activar el calendario y la analítica.'
+          : err.message);
+      }
+    }
+  }
   function abrirPanel(cuenta) {
     admin = cuenta?.rol === 'admin';
     inventario = admin || cuenta?.rol === 'inventario';
     $('estadosPV').hidden = !cuenta;
     $('accesoGithubPV').hidden = !inventario;
+    $('verAnalitica').hidden = !cuenta;
+    $('lateralPV').hidden = !cuenta;
     $('clavePV').value = '';
     $('credencialPV').value = '';
+    $('asesorPV').value = '';
+    asesorSel = '';
     $('accesoPV').hidden = true;
     $('trabajoPV').hidden = false;
     $('cuentaPV').textContent = cuenta?.nombre || 'Acceso general';
@@ -271,8 +431,9 @@
     $('identificacionPV').hidden = Boolean(cuenta);
     $('credencialPV').disabled = Boolean(cuenta);
     $('paginacionPV').hidden = true;
-    panel(false);
-    if (!cuenta) {
+    panel(cuenta ? 'analitica' : 'listado');
+    if (cuenta) renderVendedores();
+    else {
       mensaje(VJ.urlConector()
         ? 'Para ver tus órdenes, indica tu acceso privado y pulsa Consultar.'
         : 'Para consultar órdenes, administración debe conectar el panel con Google Apps Script.');
@@ -298,7 +459,14 @@
       if (intento !== consulta) return;
       token = clave;
       abrirPanel(cuenta);
-      await listar();
+      if (inventario) {
+        VJ.conector('pv.asesores', {}, 65000).then((r) => {
+          if (intento !== consulta) return;
+          nombresAsesores = r.asesores || [];
+          renderVendedores();
+        }).catch(() => {});
+      }
+      await Promise.all([cargarAnalitica(), listar()]);
     } catch (err) {
       if (intento === consulta) {
         mensaje(err.message);
@@ -311,12 +479,45 @@
   $('accesoPV').onsubmit = entrar;
   $('salirPV').onclick = salir;
   window.addEventListener('pagehide', salir);
-  $('verListado').onclick = () => panel(false);
-  $('verGestion').onclick = () => panel(true);
+  $('verAnalitica').onclick = () => { panel('analitica'); if (mesCargado !== claveAnalitica()) cargarAnalitica(); };
+  $('verListado').onclick = () => panel('listado');
+  $('verGestion').onclick = () => panel('gestion');
+  const moverMes = (delta) => {
+    const f = new Date(Date.UTC(mes.y, mes.m - 1 + delta, 15));
+    mes = { y: f.getUTCFullYear(), m: f.getUTCMonth() + 1 };
+    cargarAnalitica();
+  };
+  $('mesAntPV').onclick = () => moverMes(-1);
+  $('mesSigPV').onclick = () => moverMes(1);
+  $('hoyPV').onclick = () => { mes = mesDe(new Date()); cargarAnalitica(); };
+  $('filtroVendedoresPV').oninput = renderVendedores;
+  $('vendedoresPV').onclick = (e) => {
+    const b = e.target.closest('[data-asesor]');
+    if (!b || !inventario) return;
+    asesorSel = b.dataset.asesor;
+    $('asesorPV').value = asesorSel;
+    renderVendedores();
+    if (vista === 'analitica') cargarAnalitica();
+    else { offset = 0; listar(); }
+  };
+  $('calendarioPV').onclick = (e) => {
+    const b = e.target.closest('[data-fecha]');
+    if (!b) return;
+    $('desdePV').value = b.dataset.fecha;
+    $('hastaPV').value = b.dataset.fecha;
+    if (inventario) $('asesorPV').value = asesorSel;
+    offset = 0;
+    panel('listado');
+    listar();
+  };
   $('filtrosPV').onsubmit = (e) => {
     e.preventDefault();
     offset = 0;
     if (!token) return entrar(e);
+    if (inventario) {
+      asesorSel = $('asesorPV').value.trim();
+      renderVendedores();
+    }
     listar();
   };
   $('prevPV').onclick = () => {
@@ -332,9 +533,17 @@
     if (!boton) return;
     elegirEstado(boton.dataset.estado); offset = 0; listar();
   };
-  const buscar = VJ.debounce(() => { offset = 0; listar(); }, 350);
+  const buscar = VJ.debounce(() => {
+    offset = 0;
+    if (inventario) {
+      asesorSel = $('asesorPV').value.trim();
+      renderVendedores();
+    }
+    listar();
+  }, 350);
   $('buscarPV').oninput = buscar;
-  $('visitaPV').onchange = buscar;
+  $('asesorPV').oninput = buscar;
+  $('visitaPV').onchange = () => { colorVisita(); offset = 0; listar(); };
   function leerControl(fila, o) {
     return { id: o.id, version: o.version, factura: fila.querySelector('[data-factura]').value.trim(),
       revisado: fila.querySelector('[data-marca="revisado"]').checked, elaborado: fila.querySelector('[data-marca="elaborado"]').checked };
@@ -378,6 +587,8 @@
       }
       if (cred !== token) return;
       borradores.delete(o.id);
+      mesStats = '';
+      mesCargado = '';
       offset = 0; await listar();
       if (cred === token) mensaje('Control de inventario guardado para ' + o.numero + '.');
     } catch (err) {

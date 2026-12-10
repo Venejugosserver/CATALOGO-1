@@ -375,19 +375,37 @@
   const esClavePanel = async clave => (await hashTexto(String(clave || '').toUpperCase().replace(/\s+/g, ''))) === TIENDA.hashClavePanel;
   /* ---------- Conector con el panel administrativo (Apps Script) ---------- */
   const urlConector = () => String((global.VJ_CONECTOR && global.VJ_CONECTOR.url) || '').trim();
-  async function conector(accion, datos, ms = 20000) {
-    const url = urlConector();
-    if (!url) { const e = new Error('El conector no está configurado (conector.js).'); e.sinConector = true; throw e; }
+  // Con mucha demanda Apps Script rechaza ejecuciones simultáneas o el candado se agota.
+  // Estas acciones son lecturas o registros idempotentes (id del intento), así que se reintentan.
+  const REINTENTABLES = new Set(['ping', 'pv.stock', 'pv.registrar', 'pv.registrarRif', 'pv.listar', 'pv.analitica', 'pv.sesion', 'pv.asesores', 'pv.perfil', 'pv.perfilRif']);
+  const esTransitorio = e => e.transitorio || /OCUPADO|simult|too many|demasiad|lock|timed out|Service invoked|Failed to fetch|NetworkError|Load failed/i.test(String(e.message));
+  async function conectorUnaVez(url, accion, datos, ms) {
     const ctrl = new AbortController(); const reloj = setTimeout(() => ctrl.abort(), ms);
     try {
       const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ accion, ...datos }), signal: ctrl.signal });
-      const d = await r.json();
+      let d;
+      try { d = await r.json(); }
+      catch (x) { const e = new Error('El conector respondió ' + r.status + '. Reintenta en unos segundos.'); e.transitorio = true; throw e; }
       if (!d || !d.ok) throw new Error((d && d.error) || ('el conector respondió ' + r.status));
       return d;
     } catch (e) {
       if (e.name === 'AbortError') throw new Error('El conector no respondió a tiempo.');
       throw e;
     } finally { clearTimeout(reloj); }
+  }
+  async function conector(accion, datos, ms = 20000) {
+    const url = urlConector();
+    if (!url) { const e = new Error('El conector no está configurado (conector.js).'); e.sinConector = true; throw e; }
+    const limite = Date.now() + ms;
+    for (let intento = 0; ; intento++) {
+      try {
+        return await conectorUnaVez(url, accion, datos, Math.max(3000, limite - Date.now()));
+      } catch (e) {
+        const espera = Math.min(15000, 1000 * 2 ** intento) * (0.5 + Math.random());
+        if (!REINTENTABLES.has(accion) || !esTransitorio(e) || intento >= 8 || Date.now() + espera > limite - 3000) throw e;
+        await new Promise(r => setTimeout(r, espera));
+      }
+    }
   }
   // Bolívares de un monto en USD, redondeado al céntimo
   const bolivares = (usd, tasa) => Math.round((Number(usd) || 0) * (Number(tasa) || 0) * 100) / 100;

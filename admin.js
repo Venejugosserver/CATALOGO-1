@@ -1718,6 +1718,9 @@
       // 5. Mover la rama sin forzar (si alguien publicó en este instante, falla y se reintenta)
       paso = 4; marca(4, 'actual');
       await gh(`/git/refs/heads/${encodeURIComponent(c.branch)}`, { method: 'PATCH', body: JSON.stringify({ sha: nuevoCommit.sha, force: false }) });
+      if (VJ.urlConector() && shaRemProd !== shaNuevoProd) {
+        await VJ.conector('refrescarStock', { clave: claveSesion, commit: nuevoCommit.sha }, 15000).catch(() => {});
+      }
       marca(4, 'hecho');
 
       // Éxito: el resultado mezclado pasa a ser la nueva base del panel
