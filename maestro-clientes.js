@@ -36,7 +36,8 @@
       const cab = tabla.findIndex((r) => columnas.every((c) => r.some((v) => norma(v) === c)));
       if (cab < 0) throw new Error('Faltan columnas. Se necesitan ' + columnas.join(', ') + '.');
       const cols = columnas.map((c) => tabla[cab].findIndex((v) => norma(v) === c));
-      const visita = tabla[cab].findIndex(v => norma(v) === 'DIA DE VISITA');
+      const cabeceras = tabla[cab].map(norma);
+      const visita = cabeceras.includes('DIA DE VISITA') ? cabeceras.indexOf('DIA DE VISITA') : cabeceras.indexOf('VISITA');
       const vistos = new Set(),
         filas = [];
       let sinCodigo = 0;
@@ -59,7 +60,7 @@
           ' perfiles · ' +
           sinCodigo +
           ' sin código habilitado. La carga reemplazará el maestro activo.' +
-          (visita < 0 ? ' Este archivo no contiene DIA DE VISITA.' : '')
+          (visita < 0 ? ' Falta la columna DIA DE VISITA o VISITA.' : '')
       );
     } catch (error) {
       if (turno === lectura) mensaje(error.message);

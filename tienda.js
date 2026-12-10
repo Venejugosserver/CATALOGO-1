@@ -653,8 +653,8 @@
     const salida = $('#perfilMaestro'), rif = rifActual();
     if (!salida || envioAnterior) return;
     habilitarEnvioRif();
-    if (!/^[A-Z][0-9]{8,10}[A-Z0-9]{0,3}$/.test(rif)) {
-      salida.textContent = rif ? 'Escribe el RIF completo, incluida la letra inicial.' : '';
+    if (!/^[A-Z]?[0-9]{8,10}[A-Z0-9]{0,3}$/.test(rif)) {
+      salida.textContent = rif ? 'Escribe todos los dígitos del RIF. La letra inicial es opcional.' : '';
       return;
     }
     if (perfilRifActual()) { presentarPerfilRif(salida, resultadoRif.perfil); return; }
@@ -680,6 +680,8 @@
       }
       if (!vigente()) return;
       salida.textContent = conectorAnterior ? 'La consulta por RIF está pendiente de activación en el servidor.' : err.message;
+      if (/^[0-9]/.test(rif) && err.message === 'Escribe el RIF completo tal como figura en tu perfil.')
+        salida.textContent = 'Agrega la letra inicial de tu RIF. El servidor todavía requiere el tipo de persona.';
       const boton = document.createElement('button');
       boton.type = 'button'; boton.className = 'btn btn-mini';
       boton.textContent = conectorAnterior ? 'Usar el envío anterior' : 'Volver a buscar';
@@ -863,6 +865,7 @@
         <div class="ro-sello"><svg class="candado" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path class="arco" d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
         <div><strong>${r.numero ? 'Prepedido ' + esc(r.numero) : 'Prepedido registrado'}</strong>
           <span>${r.asignacion ? 'Asesor ' + esc(r.asignacion.asesor) + ' · Zona ' + esc(r.asignacion.zona) : 'Registro anterior'} · ${esc(fechaLarga(r.registrado_en))}</span>
+          ${r.asignacion ? `<span>Día de visita: ${esc(r.asignacion.diaVisita || 'Sin asignar')}</span>` : ''}
           <span>${r.estado === 'enviado' ? 'Guardado. Administración puede gestionar cambios en Pedidos vendedores.' : 'Registro anterior pendiente. Vincula el perfil del cliente para enviarlo.'}</span>
           ${r.estado === 'enviado' ? '' : '<button class="btn btn-mini" data-pedido="reenviar" style="margin-top:6px">Vincular pedido anterior</button>'}
         </div>
@@ -915,7 +918,7 @@
         ${envioAnterior ? `<button type="button" class="enlace" id="volverConsultaRif">Volver a la consulta por RIF</button>
         <label class="campo"><span>Vendedor asignado</span><select data-cliente="asesor" disabled><option value="">Cargando vendedores…</option></select></label>
         <label class="campo"><span>Código del cliente</span><input data-cliente="codigo" maxlength="100" value="${esc(pedido.cliente.codigo || '')}" autocomplete="off"></label>
-        ` : ''}<label class="campo"><span>${envioAnterior ? 'RIF o cédula del cliente' : 'RIF del cliente'}</span><input data-cliente="documento" maxlength="30" value="${esc(pedido.cliente.documento || '')}" placeholder="Documento registrado en el maestro" autocomplete="off"></label>
+        ` : ''}<label class="campo"><span>${envioAnterior ? 'RIF o cédula del cliente' : 'RIF del cliente'}</span><input data-cliente="documento" maxlength="30" value="${esc(pedido.cliente.documento || '')}" placeholder="${envioAnterior ? 'Documento registrado en el maestro' : 'RIF con o sin letra inicial'}" autocomplete="off"></label>
         <div id="perfilMaestro" role="status"></div>
         <p class="nota">${AVISO_DOCUMENTO}</p>
         <div id="estadoEnvioPV" role="status" aria-live="polite"></div>
@@ -1015,7 +1018,7 @@
         await refrescarStockEnVivo();
         reconciliarPedido(); renderCarrito(); actualizarContador(); renderListado();
       }
-      if (!envioAnterior && /asignación del maestro cambió|pendiente de activación|No encontramos ese RIF/i.test(e.message)) {
+      if (!envioAnterior && /asignación del maestro cambió|pendiente de activación|No encontramos ese RIF|Agrega la letra inicial/i.test(e.message)) {
         limpiarRif(); buscarPorRif();
       }
     } finally {
@@ -1079,7 +1082,7 @@
     if (sn.version) l.push('Comprobante de la revisión ' + sn.version);
     l.push(AVISO_DOCUMENTO);
     if (c.documento) l.push('Documento: ' + c.documento);
-    if (sn.asignacion) l.push('Vendedor de la factura: ' + sn.asignacion.asesor, 'Zona: ' + sn.asignacion.zona);
+    if (sn.asignacion) l.push('Vendedor de la factura: ' + sn.asignacion.asesor, 'Zona: ' + sn.asignacion.zona, 'Día de visita: ' + (sn.asignacion.diaVisita || 'Sin asignar'));
     if (c.nombre) l.push('Cliente: ' + c.nombre);
     if (c.telefono) l.push('Teléfono: ' + c.telefono);
     if (c.direccion) l.push('Dirección: ' + c.direccion);
@@ -1103,7 +1106,7 @@
     cap.innerHTML = `<div class="cab"><img src="logo.png" alt=""><div><h2>${esc(TIENDA.nombre)}</h2><div style="color:var(--gris);font-size:13px">${sn.numero ? 'Prepedido ' + esc(sn.numero) : 'Borrador de pedido'} · ${esc(sn.registrado_en ? fechaLarga(sn.registrado_en) : fechaLarga(new Date().toISOString()))}</div></div></div>
       ${sn.version ? `<p>Comprobante de la revisión ${Number(sn.version)}</p>` : ''}<p>${esc(AVISO_DOCUMENTO)}</p>
       ${c.documento ? `<div><strong>Documento:</strong> ${esc(c.documento)}</div>` : ''}
-      ${sn.asignacion ? `<div><strong>Vendedor de la factura:</strong> ${esc(sn.asignacion.asesor)} · Zona ${esc(sn.asignacion.zona)}</div>` : ''}
+      ${sn.asignacion ? `<div><strong>Vendedor de la factura:</strong> ${esc(sn.asignacion.asesor)} · Zona ${esc(sn.asignacion.zona)}</div><div><strong>Día de visita:</strong> ${esc(sn.asignacion.diaVisita || 'Sin asignar')}</div>` : ''}
       ${c.nombre || c.telefono || c.direccion ? `<div style="font-size:14px;margin-bottom:12px">${c.nombre ? `<div><strong>Cliente:</strong> ${esc(c.nombre)}</div>` : ''}${c.telefono ? `<div><strong>Teléfono:</strong> ${esc(c.telefono)}</div>` : ''}${c.direccion ? `<div><strong>Dirección:</strong> ${esc(c.direccion)}</div>` : ''}</div>` : ''}
       <table><thead><tr><th>Producto</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Total</th></tr></thead><tbody>
       ${sn.lineas.map(x => `<tr><td>${esc(x.producto)}<div style="color:var(--gris);font-size:11.5px">${esc(x.marca)}${x.unidad ? ' · ' + esc(VJ.nombreUnidad(x.unidad)) : ''}${x.codigo ? ' · Cód. ' + esc(x.codigo) : ''}${x.descCatalogo ? ' · -' + x.descCatalogo + '%' : ''}${x.dv ? ' · vendedor -' + x.dv + '%' : ''}</div></td><td class="num">${x.q}</td><td class="num">${dinero(x.precioFinal)}</td><td class="num">${dinero(x.totalLinea)}</td></tr>`).join('')}
