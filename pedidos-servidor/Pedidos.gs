@@ -118,12 +118,31 @@ function pvIndiceClientes() {
     return fila && pvAbrir(hoja.getRange(fila.getRow(), 2).getValue(), 'cliente|' + clave);
   };
 }
+// En los maestros ya cargados solo se almacenan índices HMAC del documento completo.
+function pvClienteSinPrefijo(rif) {
+  const claves = new Set(Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ', letra => pvIndice('documento', letra + rif)));
+  claves.add(pvIndice('documento', rif));
+  const hoja = pvMaestroActivo();
+  const indices = hoja.getRange(2, 1, hoja.getLastRow() - 1, 1).getValues();
+  let fila = 0;
+  for (let i = 0; i < indices.length; i++) {
+    if (!claves.has(indices[i][0])) continue;
+    if (fila) pvFalla('Hay más de un cliente con ese número. Agrega la letra inicial de tu RIF.');
+    fila = i + 2;
+  }
+  if (!fila) return null;
+  return pvAbrir(hoja.getRange(fila, 2).getValue(), 'cliente|' + indices[fila - 2][0]);
+}
 function pvClientePorRif(valor) {
   const rif = pvDoc(valor);
-  if (!/^[A-Z][0-9]{8,10}[A-Z0-9]{0,3}$/.test(rif)) pvFalla('Escribe el RIF completo tal como figura en tu perfil.');
-  const c = pvIndiceClientes()(rif);
+  if (!/^[A-Z]?[0-9]{8,10}[A-Z0-9]{0,3}$/.test(rif)) pvFalla('Escribe todos los dígitos del RIF. La letra inicial es opcional.');
+  const c = /^[A-Z]/.test(rif) ? pvIndiceClientes()(rif) : pvClienteSinPrefijo(rif);
   if (!c) pvFalla('No encontramos ese RIF en el maestro. Revisa el documento o contacta al vendedor de tu zona.');
   return c;
+}
+function pvRifDelRecibo(documento, valor) {
+  const rif = pvDoc(valor);
+  return documento === rif || documento.replace(/^[A-Z]/, '') === rif;
 }
 function pvConfirmacionRif(c) {
   return pvIndice('confirmar-asesor', JSON.stringify([c.documento, c.nombre, c.asesor]));
@@ -726,6 +745,7 @@ function pvRegistrar(d) {
   if (porRif && (d.vendedorConfirmado !== true || !/^[a-f0-9]{64}$/.test(d.confirmacion || '')))
     pvFalla('Confirma el vendedor que aparece para este RIF.');
   // Validación, cliente y precios fuera del candado: el candado solo cubre número y escritura.
+  const maestro = porRif && pvProps().getProperty('PV_MAESTRO');
   let preparado = null, errorPrevio = null;
   try {
     preparado = pvPrepararRegistro(d, s, porRif);
@@ -741,13 +761,15 @@ function pvRegistrar(d) {
       if (
         !o.asignacion ||
         (porRif
-          ? o.asignacion.documento !== pvDoc(d.documento) || o.confirmacionRif !== d.confirmacion
+          ? !pvRifDelRecibo(o.asignacion.documento, d.documento) || o.confirmacionRif !== d.confirmacion
           : !pvDocumentos(d.documento).includes(o.asignacion.documento) || o.asignacion.codigo !== pvCodigo(d.codigo))
       )
         pvFalla('El intento ya pertenece a otro perfil.');
       return { orden: pvRecibo(o) };
     }
     if (errorPrevio) throw errorPrevio;
+    if (porRif && maestro !== pvProps().getProperty('PV_MAESTRO'))
+      pvFalla('La asignación del maestro cambió. Busca el RIF de nuevo y confirma el vendedor actual.');
     const { c, responsable, pct, lineas, catalogo } = preparado;
     const ahora = new Date().toISOString();
     const { h: hStock, firma: stockDigest } = pvStockSincronizar(catalogo, false);
