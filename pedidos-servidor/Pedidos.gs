@@ -1,6 +1,8 @@
 /* Pedidos vendedores. Instalar en el mismo proyecto V8 que conector.gs. */
 const PV_ORDENES = 'PV_Ordenes';
 const PV_COLUMNAS = ['id', 'fecha de venta', 'versión', 'índice asesor', 'número', 'contenido cifrado'];
+const PV_STOCK = 'PV_Stock';
+const PV_STOCK_COLS = ['id', 'codigo', 'producto', 'stock_inicial', 'descontado', 'disponible', 'actualizado'];
 const pvProps = () => PropertiesService.getScriptProperties();
 function pvLibro() {
   const id = pvProps().getProperty('PV_HOJA_ID');
@@ -55,9 +57,10 @@ function pvAbrir(valor, contexto) {
   const bytes = PvAES.gcmsiv(pvLlave(), partes[0], pvUtf(contexto)).decrypt(partes[1]);
   return JSON.parse(Utilities.newBlob(pvSigned(bytes)).getDataAsString('UTF-8'));
 }
+// Con muchos pedidos simultáneos el navegador reintenta al recibir OCUPADO; el id del intento evita duplicados.
 function pvLock(fn) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(30000);
+  if (!lock.tryLock(25000)) pvFalla('OCUPADO: el servidor está atendiendo muchos pedidos. Reintentando…');
   try {
     return fn();
   } finally {
@@ -138,19 +141,28 @@ function pvBuscarCliente(documento, codigo) {
   if (coincidencias.length === 1) return coincidencias[0];
   pvFalla(error);
 }
+const idxAsesor = (nombre) =>
+  nombre ? pvIndice('asesor', pvNorm(nombre) === 'SIN VINCULAR' ? '' : pvNorm(nombre)) : '';
 function pvAsesores() {
+  const clave = 'pvAses1|' + (pvProps().getProperty('PV_MAESTRO') || '');
+  const enCache = pvCacheLeer(clave);
+  if (enCache) return enCache;
   const hoja = pvMaestroActivo(), total = hoja.getLastRow() - 1;
   const cantidad = Number(hoja.getRange(1, 4).getValue());
-  if (cantidad > 0)
-    return hoja.getRange(2, 3, cantidad, 1).getValues().map(([valor]) => pvAbrir(valor, 'asesor-maestro'));
-  // Compatibilidad con un maestro importado antes de guardar el directorio.
-  const nombres = new Map();
-  for (const [indice, valor] of hoja.getRange(2, 1, total, 2).getValues()) {
-    const { asesor } = pvAbrir(valor, 'cliente|' + indice);
-    nombres.set(pvNorm(asesor), asesor);
-  }
-  const lista = Array.from(nombres.values()).sort();
-  pvGuardarDirectorio(hoja, lista);
+  const lista = cantidad > 0
+    ? hoja.getRange(2, 3, cantidad, 1).getValues().map(([valor]) => pvAbrir(valor, 'asesor-maestro'))
+    : (() => {
+        // Compatibilidad con un maestro importado antes de guardar el directorio.
+        const nombres = new Map();
+        for (const [indice, valor] of hoja.getRange(2, 1, total, 2).getValues()) {
+          const { asesor } = pvAbrir(valor, 'cliente|' + indice);
+          nombres.set(pvNorm(asesor), asesor);
+        }
+        const nueva = Array.from(nombres.values()).sort();
+        pvGuardarDirectorio(hoja, nueva);
+        return nueva;
+      })();
+  pvCacheGuardar(clave, lista, 300);
   return lista;
 }
 function pvGuardarDirectorio(hoja, lista) {
@@ -245,6 +257,30 @@ function pvIndiceOrdenes(h) {
 function pvContexto(o) {
   return [o.id, o.numero, o.version, o.dia, o.asesor].join('|');
 }
+// Última revisión de un id sin leer el índice completo de la hoja.
+function pvRefPorId(h, id) {
+  if (!h || h.getLastRow() < 2) return null;
+  const celdas = h.getRange(2, 1, h.getLastRow() - 1, 1).createTextFinder(id).matchEntireCell(true).findAll();
+  if (!celdas.length) return null;
+  const fila = celdas[celdas.length - 1].getRow();
+  const r = h.getRange(fila, 1, 1, 5).getValues()[0];
+  return { id: r[0], dia: String(r[1]).slice(1, 11), fecha: String(r[1]).slice(12), version: r[2], asesor: r[3], numero: r[4], fila };
+}
+// Descifra por bloques de filas las revisiones indicadas.
+function pvLeerBloques(h, refs, fn) {
+  if (!h || !refs.length) return;
+  const bloques = new Map(), bloquesDe = 100;
+  for (const ref of refs) {
+    const inicio = 2 + Math.floor((ref.fila - 2) / bloquesDe) * bloquesDe;
+    if (!bloques.has(inicio)) bloques.set(inicio, []);
+    bloques.get(inicio).push(ref);
+  }
+  const ultimaFila = h.getLastRow(), ancho = h.getLastColumn() - 5;
+  for (const [inicio, grupo] of bloques) {
+    const filas = h.getRange(inicio, 6, Math.min(bloquesDe, ultimaFila - inicio + 1), ancho).getValues();
+    for (const ref of grupo) fn(pvAbrir(filas[ref.fila - inicio].join(''), pvContexto(ref)), ref);
+  }
+}
 function pvLeer(h, ref) {
   const txt = h
     .getRange(ref.fila, 6, 1, h.getLastColumn() - 5)
@@ -266,6 +302,8 @@ function pvEscribir(h, o) {
   if (h.getMaxColumns() < fila.length)
     h.insertColumnsAfter(h.getMaxColumns(), fila.length - h.getMaxColumns());
   h.appendRow(fila);
+  const cache = pvCache();
+  if (cache) cache.remove(PV_CACHE_DIA + o.dia);
 }
 function pvListar(d, cuenta) {
   const h = pvLibro().getSheetByName(PV_ORDENES);
@@ -277,8 +315,9 @@ function pvListar(d, cuenta) {
   )
     pvFalla('Revisa el intervalo de fechas.');
   const asesor = cuenta.rol === 'vendedor' ? cuenta.nombre : pvTexto(d.asesor, 100);
-  const idx = asesor && pvIndice('asesor', pvNorm(asesor));
-  const refs = [...pvIndiceOrdenes(h).values()]
+  const idx = idxAsesor(asesor);
+  const todos = [...pvIndiceOrdenes(h).values()];
+  const refs = todos
     .filter(
       (r) => (!desde || r.dia >= desde) && (!hasta || r.dia <= hasta) && (!idx || r.asesor === idx)
     )
@@ -289,38 +328,186 @@ function pvListar(d, cuenta) {
   const offset = Math.max(0, Math.floor(Number(d.offset) || 0));
   const ordenes = [], dias = new Map(), busqueda = pvNorm(pvTexto(d.buscar, 150));
   const visita = pvNorm(d.visita), estado = d.estado || '';
-  // Lee por bloques. Solo se descifran las revisiones vigentes del alcance autorizado.
-  const bloques = new Map(), bloquesDe = 100;
-  for (const ref of refs) {
-    const inicio = 2 + Math.floor((ref.fila - 2) / bloquesDe) * bloquesDe;
-    if (!bloques.has(inicio)) bloques.set(inicio, []);
-    bloques.get(inicio).push(ref);
-  }
-  const resultados = new Set(), ultimaFila = h ? h.getLastRow() : 0, ancho = h ? h.getLastColumn() - 5 : 0;
-  for (const [inicio, grupo] of bloques) {
-    const filas = h.getRange(inicio, 6, Math.min(bloquesDe, ultimaFila - inicio + 1), ancho).getValues();
-    for (const ref of grupo) {
-      const o = pvAbrir(filas[ref.fila - inicio].join(''), pvContexto(ref));
-      const a = o.asignacion || {}, diaVisita = a.diaVisita || 'SIN ASIGNAR';
-      if ((visita && pvNorm(diaVisita) !== visita) || (estado && estado !== pvEstadoInventario(o))) continue;
-      const campos = [o.numero, o.numeroFactura, o.cliente.nombre, a.documento, a.codigo, a.asesor, a.zona, diaVisita];
-      if (busqueda && !campos.some(x => pvNorm(x).includes(busqueda)) &&
-          !(pvDoc(busqueda) && pvDoc(a.documento).includes(pvDoc(busqueda)))) continue;
-      const resumen = dias.get(o.dia) || { dia: o.dia, cantidad: 0, centavos: 0 };
-      if (o.situacion !== 'Anulada') {
-        resumen.cantidad++;
-        resumen.centavos += Math.round(o.totales.final * 100);
+  if (!visita && !estado && !busqueda) {
+    const seleccion = refs.slice(offset, offset + 40), porId = new Map();
+    pvLeerBloques(h, seleccion, (o, ref) => porId.set(ref.id, o));
+    for (const ref of seleccion) ordenes.push(porId.get(ref.id));
+    const conDatosSet = new Set(refs.map((r) => r.dia)), conDatos = [...conDatosSet];
+    const agregados = pvAgregados(h, todos.filter((r) => conDatosSet.has(r.dia)), conDatos);
+    for (const dia of conDatos) {
+      const agg = agregados.get(dia), resumen = { dia, cantidad: 0, centavos: 0 };
+      if (agg) {
+        for (const k of Object.keys(agg.a)) {
+          if (idx && k !== idx) continue;
+          resumen.cantidad += agg.a[k].p;
+          resumen.centavos += agg.a[k].c;
+        }
       }
-      dias.set(o.dia, resumen);
-      resultados.add(ref.id);
+      dias.set(dia, resumen);
     }
+    return { ordenes, total: refs.length, dias: Array.from(dias.values()).sort((a, b) => b.dia.localeCompare(a.dia)) };
   }
+  // Con filtros de contenido: descifra por bloques solo las revisiones vigentes del alcance autorizado.
+  const resultados = new Set(), enMemoria = new Map();
+  pvLeerBloques(h, refs, (o, ref) => {
+    const a = o.asignacion || {}, diaVisita = a.diaVisita || 'SIN ASIGNAR';
+    if ((visita && pvNorm(diaVisita) !== visita) || (estado && estado !== pvEstadoInventario(o))) return;
+    const campos = [o.numero, o.numeroFactura, o.cliente.nombre, a.documento, a.codigo, a.asesor, a.zona, diaVisita];
+    if (busqueda && !campos.some(x => pvNorm(x).includes(busqueda)) &&
+        !(pvDoc(busqueda) && pvDoc(a.documento).includes(pvDoc(busqueda)))) return;
+    const resumen = dias.get(o.dia) || { dia: o.dia, cantidad: 0, centavos: 0 };
+    if (o.situacion !== 'Anulada') {
+      resumen.cantidad++;
+      resumen.centavos += Math.round(o.totales.final * 100);
+    }
+    dias.set(o.dia, resumen);
+    resultados.add(ref.id);
+    if (enMemoria.size < 200) enMemoria.set(ref.id, o);
+  });
   const seleccion = refs.filter(r => resultados.has(r.id)).slice(offset, offset + 40);
-  for (const ref of seleccion) ordenes.push(pvLeer(h, ref));
+  const faltan = seleccion.filter(r => !enMemoria.has(r.id));
+  pvLeerBloques(h, faltan, (o, ref) => enMemoria.set(ref.id, o));
+  for (const ref of seleccion) ordenes.push(enMemoria.get(ref.id));
   return { ordenes, total: resultados.size, dias: Array.from(dias.values()).sort((a, b) => b.dia.localeCompare(a.dia)) };
 }
-function pvCatalogo() {
-  const base = 'https://raw.githubusercontent.com/Venejugosserver/CATALOGO-1/main/';
+/* ---------------- Caché y analítica ---------------- */
+const PV_CACHE_DIA = 'pvA1|';
+function pvCache() {
+  try {
+    return typeof CacheService !== 'undefined' ? CacheService.getScriptCache() : null;
+  } catch (e) {
+    return null;
+  }
+}
+// Valores grandes en varios trozos (límite de 100 KB por clave en CacheService).
+function pvCacheLeer(clave) {
+  const cache = pvCache();
+  if (!cache) return null;
+  const n = Number(cache.get(clave + '#n'));
+  if (!n) return null;
+  const claves = Array.from({ length: n }, (_, i) => clave + '#' + i), trozos = cache.getAll(claves);
+  if (claves.some((k) => trozos[k] == null)) return null;
+  try {
+    return JSON.parse(claves.map((k) => trozos[k]).join(''));
+  } catch (e) {
+    return null;
+  }
+}
+function pvCacheGuardar(clave, valor, segundos) {
+  const cache = pvCache();
+  if (!cache) return;
+  const partes = JSON.stringify(valor).match(/[\s\S]{1,90000}/g) || [''];
+  if (partes.length > 50) return;
+  const datos = { [clave + '#n']: String(partes.length) };
+  partes.forEach((p, i) => (datos[clave + '#' + i] = p));
+  try {
+    cache.putAll(datos, segundos);
+  } catch (e) {
+    /* la caché es opcional */
+  }
+}
+function pvCacheBorrar(clave) {
+  const cache = pvCache();
+  if (!cache) return;
+  const n = Number(cache.get(clave + '#n'));
+  cache.remove(clave + '#n');
+  for (let i = 0; i < n; i++) cache.remove(clave + '#' + i);
+}
+const pvClienteCorto = (o) =>
+  pvIndice('cliente-analitica', (o.asignacion && o.asignacion.documento) || 'sin|' + pvNorm(o.cliente && o.cliente.nombre)).slice(0, 12);
+function pvSumarDia(agg, o, asesorIdx) {
+  const a = o.asignacion || {};
+  const g = agg.a[asesorIdx] || (agg.a[asesorIdx] = { n: a.asesor || 'Sin vincular', p: 0, c: 0, x: 0, cl: [] });
+  if (o.situacion === 'Anulada') {
+    g.x++;
+    return;
+  }
+  g.p++;
+  g.c += Math.round(o.totales.final * 100);
+  const cl = pvClienteCorto(o);
+  if (!g.cl.includes(cl)) g.cl.push(cl);
+}
+// Agregado por día (todas las cuentas). Se invalida en cada escritura de ese día.
+function pvAgregados(h, refs, dias) {
+  const cache = pvCache(), hoy = pvDia(Date.now()), res = new Map(), faltan = new Set();
+  const guardados = cache && dias.length ? cache.getAll(dias.map((d) => PV_CACHE_DIA + d)) : {};
+  for (const d of dias) {
+    const v = guardados[PV_CACHE_DIA + d];
+    if (v) res.set(d, JSON.parse(v));
+    else faltan.add(d);
+  }
+  if (!faltan.size) return res;
+  const nuevos = new Map([...faltan].map((d) => [d, { a: {} }]));
+  pvLeerBloques(h, refs.filter((r) => faltan.has(r.dia)), (o, ref) => pvSumarDia(nuevos.get(ref.dia), o, ref.asesor));
+  const hoyGuardar = {}, otrosGuardar = {};
+  for (const [d, agg] of nuevos) {
+    res.set(d, agg);
+    const s = JSON.stringify(agg);
+    if (s.length < 95000) (d >= hoy ? hoyGuardar : otrosGuardar)[PV_CACHE_DIA + d] = s;
+  }
+  try {
+    if (cache && Object.keys(hoyGuardar).length) cache.putAll(hoyGuardar, 120);
+    if (cache && Object.keys(otrosGuardar).length) cache.putAll(otrosGuardar, 21600);
+  } catch (e) {
+    /* la caché es opcional */
+  }
+  return res;
+}
+function pvAnalitica(d, cuenta) {
+  const desde = String(d.desde || ''), hasta = String(d.hasta || '');
+  if (![desde, hasta].every((x) => /^\d{4}-\d\d-\d\d$/.test(x)) || desde > hasta)
+    pvFalla('Revisa el intervalo de fechas.');
+  const dias = [];
+  for (let t = Date.parse(desde + 'T12:00:00Z'), fin = Date.parse(hasta + 'T12:00:00Z'); t <= fin; t += 86400000)
+    dias.push(new Date(t).toISOString().slice(0, 10));
+  if (dias.length > 62) pvFalla('Consulta como máximo 62 días en la analítica.');
+  const asesor = cuenta.rol === 'vendedor' ? cuenta.nombre : pvTexto(d.asesor, 100);
+  const idx = idxAsesor(asesor);
+  const h = pvLibro().getSheetByName(PV_ORDENES);
+  const refs = h ? [...pvIndiceOrdenes(h).values()].filter((r) => r.dia >= desde && r.dia <= hasta) : [];
+  const conDatos = [...new Set(refs.map((r) => r.dia))];
+  const agregados = pvAgregados(h, refs, conDatos);
+  const totalCl = new Set(), porAsesor = new Map();
+  let pedidos = 0, centavos = 0, anulados = 0;
+  const porDia = dias.map((dia) => {
+    const agg = agregados.get(dia), fila = { dia, pedidos: 0, clientes: 0, centavos: 0, anulados: 0 };
+    if (!agg) return fila;
+    const cl = new Set();
+    for (const k of Object.keys(agg.a)) {
+      if (idx && k !== idx) continue;
+      const g = agg.a[k];
+      fila.pedidos += g.p;
+      fila.centavos += g.c;
+      fila.anulados += g.x;
+      g.cl.forEach((c) => (cl.add(c), totalCl.add(c)));
+      const s = porAsesor.get(k) || { asesor: g.n, pedidos: 0, centavos: 0, anulados: 0, cl: new Set() };
+      s.pedidos += g.p;
+      s.centavos += g.c;
+      s.anulados += g.x;
+      g.cl.forEach((c) => s.cl.add(c));
+      porAsesor.set(k, s);
+    }
+    fila.clientes = cl.size;
+    pedidos += fila.pedidos;
+    centavos += fila.centavos;
+    anulados += fila.anulados;
+    return fila;
+  });
+  return {
+    dias: porDia,
+    asesores: [...porAsesor.values()]
+      .map(({ cl, ...s }) => ({ ...s, clientes: cl.size }))
+      .sort((a, b) => b.centavos - a.centavos),
+    totales: { pedidos, clientes: totalCl.size, centavos, anulados }
+  };
+}
+function pvCatalogo(commit, sinCache) {
+  const ref = /^[a-f0-9]{40}$/i.test(commit || '') ? commit : 'main';
+  if (ref === 'main' && !sinCache) {
+    const enCache = pvCacheLeer('pvCatalogo1');
+    if (enCache) return new Map(enCache.map((p) => [p.id, p]));
+  }
+  const base = 'https://raw.githubusercontent.com/Venejugosserver/CATALOGO-1/' + ref + '/';
   const archivos = ['precios.json', 'promociones.json', 'especiales.json'];
   const res = UrlFetchApp.fetchAll(archivos.map((x) => ({ url: base + x, muteHttpExceptions: true })));
   if (res.some((r) => r.getResponseCode() !== 200))
@@ -333,12 +520,126 @@ function pvCatalogo() {
     for (const id of p.productos || [])
       indice.set(id, Math.max(indice.get(id) || 0, Number(p.descuento) || 0));
   }
-  return new Map(
-    productos.map((p) => [
-      p.id,
-      { ...p, descCatalogo: Math.max(Number(p.descuento) || 0, indice.get(p.id) || 0) }
-    ])
-  );
+  // Solo los campos que usa el servidor, para caber en caché (GitHub ya sirve el catálogo con 5 min de caché).
+  const lista = productos.map((p) => ({
+    id: p.id,
+    precio: p.precio,
+    stock: p.stock,
+    producto: p.producto,
+    marca: p.marca,
+    codigo: p.codigo,
+    unidad: p.unidad,
+    descCatalogo: Math.max(Number(p.descuento) || 0, indice.get(p.id) || 0)
+  }));
+  pvCacheGuardar('pvCatalogo1', lista, 120);
+  return new Map(lista.map((p) => [p.id, p]));
+}
+/* ---------------- Hoja de stock descontable (PV_Stock) ---------------- */
+function pvFirmaStock(catalogo) {
+  const items = [...catalogo.values()]
+    .sort((a, b) => a.id - b.id)
+    .map((p) => p.id + ':' + Math.max(0, Math.floor(Number(p.stock) || 0)));
+  return pvIndice('stock', items.join(','));
+}
+function pvStockCacheGuardar(digest, mapaObj) {
+  pvCacheGuardar('pvStock1', { digest, mapa: mapaObj }, 120);
+}
+function pvStockSincronizar(catalogo, forzar) {
+  const firma = pvFirmaStock(catalogo), prop = pvProps(), digestActual = prop.getProperty('PV_STOCK_DIGEST');
+  const libro = pvLibro();
+  let h = libro.getSheetByName(PV_STOCK);
+  if (!forzar && h && digestActual === firma && h.getLastRow() >= 2)
+    return { h, firma, yaSincronizado: true };
+  if (!h) h = libro.insertSheet(PV_STOCK);
+  const ahora = new Date().toISOString();
+  const filas = [...catalogo.values()]
+    .sort((a, b) => a.id - b.id)
+    .map((p) => {
+      const ini = Math.max(0, Math.floor(Number(p.stock) || 0));
+      return [p.id, p.codigo || '', p.producto || '', ini, 0, ini, ahora];
+    });
+  const total = filas.length + 1;
+  if (h.getMaxRows() < total) h.insertRowsAfter(h.getMaxRows(), total - h.getMaxRows());
+  const ultimaAnterior = h.getLastRow();
+  h.getRange(1, 1, total, PV_STOCK_COLS.length).setValues([PV_STOCK_COLS, ...filas]);
+  if (ultimaAnterior > total && typeof h.deleteRows === 'function')
+    h.deleteRows(total + 1, ultimaAnterior - total);
+  prop.setProperty('PV_STOCK_DIGEST', firma);
+  const mapaObj = {};
+  for (const r of filas) mapaObj[r[0]] = r[5];
+  pvStockCacheGuardar(firma, mapaObj);
+  return { h, firma, yaSincronizado: false };
+}
+function pvLeerStockMapa(h) {
+  const ult = h.getLastRow();
+  if (ult < 2) return { filas: [], porId: new Map() };
+  const filas = h.getRange(2, 1, ult - 1, 7).getValues();
+  const porId = new Map();
+  filas.forEach((r, idx) => {
+    const id = Number(r[0]);
+    if (!id) return;
+    porId.set(id, {
+      idx,
+      fila: idx + 2,
+      id,
+      inicial: Math.max(0, Number(r[3]) || 0),
+      descontado: Math.max(0, Number(r[4]) || 0),
+      disponible: Math.max(0, Number(r[5]) || 0)
+    });
+  });
+  return { filas, porId };
+}
+function pvAplicarMovimientosStock(h, firma, movimientos, ahora) {
+  const datos = pvLeerStockMapa(h);
+  const tocadas = [];
+  for (const m of movimientos) {
+    if (!m.delta) continue;
+    const reg = datos.porId.get(m.id);
+    const disp = reg ? reg.disponible : 0;
+    if (!reg || (m.delta > 0 && disp < m.delta))
+      pvFalla('Stock insuficiente para ' + (m.producto || 'el producto ' + m.id) + ' (disponibles: ' + disp + ').');
+    const nuevoDesc = Math.max(0, reg.descontado + m.delta);
+    const nuevoDisp = Math.max(0, disp - m.delta);
+    reg.descontado = nuevoDesc;
+    reg.disponible = nuevoDisp;
+    datos.filas[reg.idx][4] = nuevoDesc;
+    datos.filas[reg.idx][5] = nuevoDisp;
+    datos.filas[reg.idx][6] = ahora;
+    tocadas.push(reg);
+  }
+  if (tocadas.length === 1) {
+    const r = tocadas[0];
+    h.getRange(r.fila, 5, 1, 3).setValues([[r.descontado, r.disponible, ahora]]);
+  } else if (tocadas.length > 1) {
+    h.getRange(2, 5, datos.filas.length, 3).setValues(datos.filas.map((r) => [r[4], r[5], r[6]]));
+  }
+  const mapaObj = {};
+  for (const reg of datos.porId.values()) mapaObj[reg.id] = reg.disponible;
+  pvStockCacheGuardar(firma, mapaObj);
+  const parcial = {};
+  for (const r of tocadas) parcial[r.id] = r.disponible;
+  return parcial;
+}
+function pvConsultarStock() {
+  const catalogo = pvCatalogo(), firma = pvFirmaStock(catalogo), digestActual = pvProps().getProperty('PV_STOCK_DIGEST');
+  const cache = pvCacheLeer('pvStock1');
+  if (cache && cache.digest === firma && digestActual === firma) return { stock: cache.mapa };
+  return pvLock(() => {
+    const { h, firma: f } = pvStockSincronizar(catalogo, false);
+    const { porId } = pvLeerStockMapa(h), mapa = {};
+    for (const reg of porId.values()) mapa[reg.id] = reg.disponible;
+    pvStockCacheGuardar(f, mapa);
+    return { stock: mapa };
+  });
+}
+function pvRefrescarStock(commit, forzar) {
+  pvCacheBorrar('pvCatalogo1');
+  pvCacheBorrar('pvStock1');
+  const catalogo = pvCatalogo(commit, true);
+  return pvLock(() => {
+    const { firma, yaSincronizado } = pvStockSincronizar(catalogo, !!forzar);
+    return { ok: true, sincronizado: !yaSincronizado || !!forzar, digest: firma, productos: catalogo.size };
+  });
 }
 function pvPct(x, max) {
   const n = Number(x || 0);
@@ -346,7 +647,7 @@ function pvPct(x, max) {
     pvFalla('Porcentaje de descuento no válido.');
   return n;
 }
-function pvLineas(lineas, catalogo, anteriores, tope) {
+function pvLineas(lineas, catalogo, anteriores, tope, verificarStock = true) {
   if (!Array.isArray(lineas) || !lineas.length || lineas.length > 300)
     pvFalla('Agrega entre 1 y 300 productos.');
   const vistos = new Set(),
@@ -359,7 +660,7 @@ function pvLineas(lineas, catalogo, anteriores, tope) {
     if (vistos.has(id) || !Number.isInteger(q) || q < 1 || q > 1000000)
       pvFalla('Cantidad o producto repetido no válido.');
     vistos.add(id);
-    if ((!anterior || q > anterior.q) && (!p || !(p.precio > 0) || q > p.stock))
+    if ((!anterior || q > anterior.q) && (!p || !(p.precio > 0) || (verificarStock && q > p.stock)))
       pvFalla('Stock o precio pendiente para el producto ' + id + '.');
     if (anterior)
       return { ...anterior, q, totalLinea: (Math.round(anterior.precioFinal * 100) * q) / 100 };
@@ -422,10 +723,16 @@ function pvRegistrar(d) {
   const porRif = d.accion === 'pv.registrarRif';
   if (porRif && (d.vendedorConfirmado !== true || !/^[a-f0-9]{64}$/.test(d.confirmacion || '')))
     pvFalla('Confirma el vendedor que aparece para este RIF.');
+  // Validación, cliente y precios fuera del candado: el candado solo cubre número y escritura.
+  let preparado = null, errorPrevio = null;
+  try {
+    preparado = pvPrepararRegistro(d, s, porRif);
+  } catch (e) {
+    errorPrevio = e;
+  }
   return pvLock(() => {
     const h = pvHoja(),
-      refs = pvIndiceOrdenes(h),
-      existente = refs.get(id);
+      existente = pvRefPorId(h, id);
     // El UUID identifica el intento; un reintento recibe la confirmación original.
     if (existente) {
       const o = pvLeer(h, existente);
@@ -438,31 +745,20 @@ function pvRegistrar(d) {
         pvFalla('El intento ya pertenece a otro perfil.');
       return { orden: pvRecibo(o) };
     }
-    let c;
-    if (porRif) {
-      c = pvClientePorRif(d.documento);
-      if (pvConfirmacionRif(c) !== d.confirmacion)
-        pvFalla('La asignación del maestro cambió. Busca el RIF de nuevo y confirma el vendedor actual.');
-      if (!c.codigo || c.codigo === '0') pvFalla('Tu perfil está pendiente de activación. Contacta a tu vendedor.');
-    } else {
-      c = d.asesor !== undefined ? pvPerfilElegido(d) : pvBuscarCliente(d.documento, d.codigo);
-    }
-    let responsable = null,
-      tope = 0;
-    if (Number(s.descPedido) > 0 || s.lineas.some((l) => Number(l.dv) > 0)) {
-      const a = pvSesion(d.token, false);
-      if (a.rol !== 'admin' && (a.rol !== 'vendedor' || pvNorm(a.nombre) !== pvNorm(c.asesor)))
-        pvFalla('El descuento debe autorizarlo el asesor asignado o administración.');
-      responsable = { nombre: a.nombre };
-      tope = a.rol === 'admin' ? 50 : a.tope;
-    }
-    const pct = pvPct(s.descPedido, tope),
-      lineas = pvLineas(s.lineas, pvCatalogo(), null, tope);
+    if (errorPrevio) throw errorPrevio;
+    const { c, responsable, pct, lineas, catalogo } = preparado;
+    const ahora = new Date().toISOString();
+    const { h: hStock, firma: stockDigest } = pvStockSincronizar(catalogo, false);
+    const stock = pvAplicarMovimientosStock(
+      hStock,
+      stockDigest,
+      lineas.map((l) => ({ id: l.id, delta: l.q, producto: l.producto })),
+      ahora
+    );
     const prop = pvProps(),
       n = Number(prop.getProperty('PV_CONSECUTIVO') || 0) + 1;
     prop.setProperty('PV_CONSECUTIVO', String(n));
-    const ahora = new Date().toISOString(),
-      numero = 'PV-' + String(n).padStart(6, '0');
+    const numero = 'PV-' + String(n).padStart(6, '0');
     const o = {
       id,
       numero,
@@ -471,6 +767,7 @@ function pvRegistrar(d) {
       registrado_en: ahora,
       estado: 'enviado',
       situacion: 'Vigente',
+      stockDigest,
       asignacion: c,
       ...(porRif ? { confirmacionRif: d.confirmacion } : {}),
       cliente: { nombre: c.nombre, documento: c.documento },
@@ -489,11 +786,35 @@ function pvRegistrar(d) {
     )
       o.tasa = { tasa: s.tasa.tasa, fecha: s.tasa.fecha };
     pvEscribir(h, o);
-    return { orden: pvRecibo(o) };
+    return { orden: pvRecibo(o), stock };
   });
 }
+function pvPrepararRegistro(d, s, porRif) {
+    let c;
+    if (porRif) {
+      c = pvClientePorRif(d.documento);
+      if (pvConfirmacionRif(c) !== d.confirmacion)
+        pvFalla('La asignación del maestro cambió. Busca el RIF de nuevo y confirma el vendedor actual.');
+      if (!c.codigo || c.codigo === '0') pvFalla('Tu perfil está pendiente de activación. Contacta a tu vendedor.');
+    } else {
+      c = d.asesor !== undefined ? pvPerfilElegido(d) : pvBuscarCliente(d.documento, d.codigo);
+    }
+    let responsable = null,
+      tope = 0;
+    if (Number(s.descPedido) > 0 || s.lineas.some((l) => Number(l.dv) > 0)) {
+      const a = pvSesion(d.token, false);
+      if (a.rol !== 'admin' && (a.rol !== 'vendedor' || pvNorm(a.nombre) !== pvNorm(c.asesor)))
+        pvFalla('El descuento debe autorizarlo el asesor asignado o administración.');
+      responsable = { nombre: a.nombre };
+      tope = a.rol === 'admin' ? 50 : a.tope;
+    }
+    const catalogo = pvCatalogo(),
+      pct = pvPct(s.descPedido, tope),
+      lineas = pvLineas(s.lineas, catalogo, null, tope, false);
+    return { c, responsable, pct, lineas, catalogo };
+}
 function pvRecibo(o) {
-  const { evento, confirmacionRif, inventario, ...recibo } = o;
+  const { evento, confirmacionRif, inventario, stockDigest, ...recibo } = o;
   if (o.asignacion) {
     const { codigo, ...asignacion } = o.asignacion;
     recibo.asignacion = asignacion;
@@ -511,15 +832,36 @@ function pvCambiar(d, cuenta) {
     const o = pvLeer(h, ref);
     if (o.version !== d.version || o.situacion === 'Anulada')
       pvFalla('La orden cambió o está anulada. Actualiza el historial.');
-    if (d.accion === 'pv.anular') o.situacion = 'Anulada';
-    else {
+    const digestActual = pvProps().getProperty('PV_STOCK_DIGEST'), ahora = new Date().toISOString();
+    const mismoCiclo = o.stockDigest && o.stockDigest === digestActual;
+    if (d.accion === 'pv.anular') {
+      if (mismoCiclo) {
+        const hStock = pvLibro().getSheetByName(PV_STOCK);
+        if (hStock) pvAplicarMovimientosStock(hStock, digestActual, (o.lineas || []).map((l) => ({ id: l.id, delta: -l.q, producto: l.producto })), ahora);
+      }
+      o.situacion = 'Anulada';
+    } else {
       if (d.documento || d.codigo) {
         o.asignacion = pvBuscarCliente(d.documento, d.codigo);
         o.cliente.documento = o.asignacion.documento;
         o.cliente.nombre = o.asignacion.nombre;
       }
       if (!o.asignacion) pvFalla('Vincula el documento y código del perfil a esta orden anterior.');
-      o.lineas = pvLineas(d.lineas, catalogo, o.lineas, 0);
+      const prevLineas = new Map((o.lineas || []).map((l) => [l.id, l]));
+      const nuevas = pvLineas(d.lineas, catalogo, o.lineas, 0, !mismoCiclo);
+      if (mismoCiclo) {
+        const { h: hStock } = pvStockSincronizar(catalogo, false);
+        const deltas = [];
+        for (const l of nuevas) {
+          const prevQ = prevLineas.has(l.id) ? prevLineas.get(l.id).q : 0;
+          if (l.q !== prevQ) deltas.push({ id: l.id, delta: l.q - prevQ, producto: l.producto });
+        }
+        const nuevasSet = new Set(nuevas.map((l) => l.id));
+        for (const [idPrev, prev] of prevLineas)
+          if (!nuevasSet.has(idPrev)) deltas.push({ id: idPrev, delta: -prev.q, producto: prev.producto });
+        if (deltas.length) pvAplicarMovimientosStock(hStock, digestActual, deltas, ahora);
+      }
+      o.lineas = nuevas;
       o.totales = pvTotales(o.lineas, o.descPedido || 0);
       o.detalleIncompleto = false;
       delete o.inventario;
@@ -528,7 +870,7 @@ function pvCambiar(d, cuenta) {
     o.version++;
     o.evento = {
       accion: o.situacion === 'Anulada' ? 'Anulación' : 'Modificación',
-      fecha: new Date().toISOString(),
+      fecha: ahora,
       actor: cuenta.nombre,
       motivo
     };
@@ -687,22 +1029,27 @@ function pvAccion(d) {
   }
   if (['pv.registrar', 'pv.registrarRif'].includes(d.accion)) return { ok: true, ...pvRegistrar(d) };
   if (d.accion === 'pv.asesores') return { ok: true, asesores: pvAsesores() };
+  if (d.accion === 'pv.stock') return { ok: true, ...pvConsultarStock() };
   if (d.accion === 'pv.perfil') {
     const { nombre, documento, asesor, zona, diaVisita } = pvPerfilElegido(d);
     return { ok: true, perfil: { nombre, documento, asesor, zona, diaVisita: diaVisita || '' } };
   }
-  const consulta = ['pv.sesion', 'pv.listar', 'pv.prepararControl', 'pv.guardarControl'].includes(d.accion);
+  const consulta = ['pv.sesion', 'pv.listar', 'pv.analitica', 'pv.prepararControl', 'pv.guardarControl'].includes(d.accion);
   const a = pvSesion(d.token, !consulta);
   switch (d.accion) {
     case 'pv.sesion':
       return { ok: true, rol: a.rol, nombre: a.nombre };
     case 'pv.listar':
       return { ok: true, ...pvListar(d, a) };
+    case 'pv.analitica':
+      return { ok: true, ...pvAnalitica(d, a) };
     case 'pv.prepararControl':
     case 'pv.guardarControl':
       return { ok: true, ...pvControlInventario(d, a) };
     case 'pv.maestro':
       return { ok: true, ...pvImportar(d.filas) };
+    case 'pv.sincronizarStock':
+      return pvRefrescarStock(d.commit, !!d.forzar);
     case 'pv.revisiones': {
       const h = pvLibro().getSheetByName(PV_ORDENES);
       if (!h || h.getLastRow() < 2) return { ok: true, eventos: [] };
