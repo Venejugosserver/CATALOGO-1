@@ -446,6 +446,11 @@
   }
 
   /* ---------- Búsqueda ---------- */
+  function textoSector(sector) {
+    if (!sector) return '';
+    return [['Municipio', sector.municipio], ['Parroquia', sector.parroquia], ['Ruta', sector.ruta]]
+      .filter(([, valor]) => valor).map(([nombre, valor]) => nombre + ' ' + valor).join(' · ');
+  }
   const terminosBusqueda = q => normTexto(q).split(' ').filter(Boolean);
   function textoIndexable(p) {
     return normTexto([p.producto, p.marca, p.codigo, nombreCategoria(p.categoria), p.sublinea, p.descripcion].join(' '));
@@ -476,6 +481,6 @@
     precioFinal, estadoStock, normalizarEspeciales, especialesComoPromos, normalizarVendedores,
     normalizarTasa, bolivares, dineroBs, diasDesde, extraerTasa,
     conector, urlConector, consultarTasaEnVivo, esClavePanel, esClaveAcceso,
-    hashClaveVendedor, nuevaSal, identificarVendedor, precioConVendedor, ITER_VENDEDOR, terminosBusqueda, textoIndexable, shaGitBlob, debounce, almacen
+    hashClaveVendedor, nuevaSal, identificarVendedor, precioConVendedor, ITER_VENDEDOR, textoSector, terminosBusqueda, textoIndexable, shaGitBlob, debounce, almacen
   };
 })(window);

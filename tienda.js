@@ -32,7 +32,7 @@
 
   /* ---------- Carga de datos ---------- */
   async function cargarJSON(url) {
-    const r = await fetch(url + '?v=' + Date.now(), { cache: 'no-store' });
+    const r = await fetch(url, { cache: 'no-cache' });
     if (!r.ok) throw new Error(url + ' respondió ' + r.status);
     return { data: await r.json(), fecha: r.headers.get('last-modified') };
   }
@@ -584,7 +584,7 @@
     try {
       const p = await verificarPerfil(c);
       if (clavePerfil(pedido.cliente) === clave && salida.isConnected)
-        salida.textContent = [p.nombre, p.documento, p.asesor, p.zona, p.diaVisita].filter(Boolean).join(' · ');
+        salida.textContent = [p.nombre, p.documento, p.asesor, p.zona, VJ.textoSector(p.sector), p.diaVisita].filter(Boolean).join(' · ');
     } catch (e) {
       if (clavePerfil(pedido.cliente) === clave && salida.isConnected) salida.textContent = e.message;
     }
@@ -617,6 +617,8 @@
   let resultadoRif = null, consultaRif = null, confirmacionRif = '';
   const rifActual = () => String(pedido.cliente.documento || '').toUpperCase().replace(/[.\s-]/g, '');
   function limpiarRif() {
+    const cobertura = $('#contenidoCarrito .cobertura-prepedido');
+    if (cobertura) cobertura.hidden = false;
     resultadoRif = null;
     consultaRif = null;
     confirmacionRif = '';
@@ -630,7 +632,12 @@
     if (boton && !envioAnterior) boton.disabled = registrando || !perfil?.habilitado || confirmacionRif !== perfil.confirmacion;
   }
   function presentarPerfilRif(salida, perfil) {
-    salida.innerHTML = `<dl class="ficha-cliente"><dt>Cliente</dt><dd>${esc(perfil.nombre)}</dd><dt>Este es tu vendedor</dt><dd>${esc(perfil.asesor)}</dd></dl>`;
+    const cobertura = $('#contenidoCarrito .cobertura-prepedido');
+    if (cobertura) cobertura.hidden = true;
+    salida.innerHTML = `<dl class="ficha-cliente"><dt>Cliente</dt><dd>${esc(perfil.nombre)}</dd><dt>Este es tu vendedor</dt><dd>${esc(perfil.asesor)}</dd>
+      <dt>Zona de cobertura</dt><dd>${esc(perfil.zona || 'Pendiente del maestro')}</dd>
+      <dt>Sector</dt><dd>${esc(VJ.textoSector(perfil.sector) || 'Pendiente del maestro')}</dd>
+      ${perfil.diaVisita ? `<dt>Día de visita</dt><dd>${esc(perfil.diaVisita)}</dd>` : ''}</dl>`;
     if (!perfil.habilitado) {
       salida.insertAdjacentHTML('beforeend', '<p>Tu perfil está pendiente de activación. Contacta a tu vendedor.</p>');
     } else {
@@ -815,7 +822,9 @@
       const { pr, dv, unitC } = precioLinea(p, it);
       return { id: p.id, codigo: p.codigo, producto: p.producto, marca: p.marca, unidad: p.unidad, q, precioBase: pr.base, descCatalogo: pr.descuento, precioCatalogo: pr.finalC / 100, dv, precioFinal: unitC / 100, totalLinea: unitC * q / 100 };
     });
-    return { lineas, totales: totales(), descPedido: VJ.limitarDescuento(pedido.descPedido || 0), tasa: tasa ? { tasa: tasa.tasa, fecha: tasa.fecha } : null, cliente: { ...identificacionCliente(pedido.cliente), nombre: envioAnterior ? (perfilActivo?.clave === clavePerfil(pedido.cliente) ? perfilActivo.perfil.nombre : '') : (perfilRifActual()?.nombre || '') }, vendedor: pedido.vendedor || null };
+    const perfil = envioAnterior ? (perfilActivo?.clave === clavePerfil(pedido.cliente) ? perfilActivo.perfil : null) : perfilRifActual();
+    const asignacion = perfil && { asesor: perfil.asesor, zona: perfil.zona, sector: perfil.sector, diaVisita: perfil.diaVisita };
+    return { lineas, asignacion, totales: totales(), descPedido: VJ.limitarDescuento(pedido.descPedido || 0), tasa: tasa ? { tasa: tasa.tasa, fecha: tasa.fecha } : null, cliente: { ...identificacionCliente(pedido.cliente), nombre: perfil?.nombre || '' }, vendedor: pedido.vendedor || null };
   }
   const bsDe = (usd, s) => s.tasa ? VJ.dineroBs(VJ.bolivares(usd, s.tasa.tasa)) : '';
   const fechaLarga = iso => { try { return new Date(iso).toLocaleString('es-VE', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
@@ -870,7 +879,8 @@
       <div class="registro-ok ${r.estado === 'enviado' ? '' : 'pendiente'}">
         <div class="ro-sello"><svg class="candado" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path class="arco" d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
         <div><strong>${r.numero ? 'Prepedido ' + esc(r.numero) : 'Prepedido registrado'}</strong>
-          <span>${r.asignacion ? 'Asesor ' + esc(r.asignacion.asesor) + ' · Zona ' + esc(r.asignacion.zona) : 'Registro anterior'} · ${esc(fechaLarga(r.registrado_en))}</span>
+          <span>${r.asignacion ? 'Asesor ' + esc(r.asignacion.asesor) + ' · Zona ' + esc(r.asignacion.zona || 'Pendiente del maestro') : 'Registro anterior'} · ${esc(fechaLarga(r.registrado_en))}</span>
+          ${VJ.textoSector(r.asignacion?.sector) ? `<span>Sector: ${esc(VJ.textoSector(r.asignacion.sector))}</span>` : ''}
           ${r.asignacion ? `<span>Día de visita: ${esc(r.asignacion.diaVisita || 'Sin asignar')}</span>` : ''}
           <span>${r.estado === 'enviado' ? 'Guardado. Administración puede gestionar cambios en Pedidos vendedores.' : 'Registro anterior pendiente. Vincula el perfil del cliente para enviarlo.'}</span>
           ${r.estado === 'enviado' ? '' : '<button class="btn btn-mini" data-pedido="reenviar" style="margin-top:6px">Vincular pedido anterior</button>'}
@@ -1020,7 +1030,9 @@
       let token = '';
       const ok = await dialogo(`<h2 id="tituloConfirmacion">Enviar pedido al vendedor</h2>
         <dl class="datos-envio">
-          ${perfil ? `<dt>Cliente</dt><dd>${esc(perfil.nombre)}</dd><dt>Vendedor</dt><dd>${esc(perfil.asesor)}</dd>` : ''}
+          ${perfil ? `<dt>Cliente</dt><dd>${esc(perfil.nombre)}</dd><dt>Vendedor</dt><dd>${esc(perfil.asesor)}</dd>
+          ${perfil.zona ? `<dt>Zona</dt><dd>${esc(perfil.zona)}</dd>` : ''}
+          ${VJ.textoSector(perfil.sector) ? `<dt>Sector</dt><dd>${esc(VJ.textoSector(perfil.sector))}</dd>` : ''}` : ''}
           <dt>Documento</dt><dd>${esc(c.documento)}</dd>
           ${descuento && sn.vendedor ? `<dt>Responsable del descuento</dt><dd>${esc(sn.vendedor.nombre)}</dd>` : ''}
         </dl>
@@ -1116,7 +1128,8 @@
     if (sn.version) l.push('Comprobante de la revisión ' + sn.version);
     l.push(AVISO_DOCUMENTO);
     if (c.documento) l.push('Documento: ' + c.documento);
-    if (sn.asignacion) l.push('Vendedor de la factura: ' + sn.asignacion.asesor, 'Zona: ' + sn.asignacion.zona, 'Día de visita: ' + (sn.asignacion.diaVisita || 'Sin asignar'));
+    if (sn.asignacion) l.push('Vendedor de la factura: ' + sn.asignacion.asesor, 'Zona: ' + (sn.asignacion.zona || 'Pendiente del maestro'), 'Día de visita: ' + (sn.asignacion.diaVisita || 'Sin asignar'));
+    if (VJ.textoSector(sn.asignacion?.sector)) l.push('Sector: ' + VJ.textoSector(sn.asignacion.sector));
     if (c.nombre) l.push('Cliente: ' + c.nombre);
     if (c.telefono) l.push('Teléfono: ' + c.telefono);
     if (c.direccion) l.push('Dirección: ' + c.direccion);
@@ -1133,8 +1146,18 @@
     if (c.nota) l.push('', 'Nota: ' + c.nota);
     return l.join('\n');
   }
+  let cargaCaptura;
+  function cargarCaptura() {
+    if (!cargaCaptura) cargaCaptura = new Promise((ok, error) => {
+      const script = document.createElement('script');
+      script.src = 'html2canvas.min.js';
+      script.onload = () => ok(window.html2canvas);
+      script.onerror = () => { cargaCaptura = null; script.remove(); error(new Error('No se pudo cargar el generador de imágenes.')); };
+      document.head.append(script);
+    });
+    return cargaCaptura;
+  }
   async function descargarPedido(btn) {
-    if (typeof html2canvas !== 'function') { aviso('La descarga aún está cargando, intenta de nuevo en un momento.'); return; }
     const sn = snapshotPedido(), t = sn.totales, c = sn.cliente || {};
     const cap = $('#pedidoCaptura');
     cap.innerHTML = `<div class="cab"><img src="logo.png" alt=""><div><h2>${sn.numero ? 'Prepedido' : 'Borrador de prepedido'}</h2><div style="color:var(--gris);font-size:13px">${esc(sn.numero || TIENDA.nombre)} · ${esc(sn.registrado_en ? fechaLarga(sn.registrado_en) : fechaLarga(new Date().toISOString()))}</div></div></div>
@@ -1142,7 +1165,8 @@
       <div class="ficha-comprobante">
         ${c.nombre ? `<div><strong>Cliente:</strong> ${esc(c.nombre)}</div>` : ''}
         ${c.documento ? `<div><strong>Documento:</strong> ${esc(c.documento)}</div>` : ''}
-        ${sn.asignacion ? `<div><strong>Vendedor de la factura:</strong> ${esc(sn.asignacion.asesor)}</div><div><strong>Zona:</strong> ${esc(sn.asignacion.zona)}</div><div><strong>Día de visita:</strong> ${esc(sn.asignacion.diaVisita || 'Sin asignar')}</div>` : ''}
+        ${sn.asignacion ? `<div><strong>Vendedor de la factura:</strong> ${esc(sn.asignacion.asesor)}</div><div><strong>Zona:</strong> ${esc(sn.asignacion.zona || 'Pendiente del maestro')}</div><div><strong>Día de visita:</strong> ${esc(sn.asignacion.diaVisita || 'Sin asignar')}</div>` : ''}
+        ${VJ.textoSector(sn.asignacion?.sector) ? `<div><strong>Sector:</strong> ${esc(VJ.textoSector(sn.asignacion.sector))}</div>` : ''}
         ${c.telefono ? `<div><strong>Teléfono:</strong> ${esc(c.telefono)}</div>` : ''}
         ${c.direccion ? `<div><strong>Dirección:</strong> ${esc(c.direccion)}</div>` : ''}
       </div>
@@ -1160,7 +1184,8 @@
       <p class="nota-comprobante">${esc(AVISO_DOCUMENTO)}</p><div style="margin-top:14px;font-size:11px;color:var(--gris)">Solicitud de pedido sujeta a confirmación de disponibilidad y precio. ${esc((window.VJ_LEGAL && VJ_LEGAL.empresa.razon) || '')} · RIF ${esc((window.VJ_LEGAL && VJ_LEGAL.empresa.rif) || '')}</div>`;
     btn.disabled = true; const txt = btn.textContent; btn.textContent = 'Generando…';
     try {
-      const canvas = await html2canvas(cap, { backgroundColor: '#ffffff', scale: 2, useCORS: true });
+      const capturar = await cargarCaptura();
+      const canvas = await capturar(cap, { backgroundColor: '#ffffff', scale: 2, useCORS: true });
       const a = document.createElement('a');
       a.download = `pedido-${TIENDA.nombre.toLowerCase()}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.png`;
       a.href = canvas.toDataURL('image/png'); a.click();

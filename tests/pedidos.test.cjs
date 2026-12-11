@@ -326,9 +326,9 @@ if (require.main === module)
 
 if (require.main === module)
   test('RIF exacto sin código de cliente, confirmación del asesor y reasignación del maestro', () => {
-    const { call, admin } = entorno();
+    const { call, admin, ctx } = entorno();
     const c = { documento: 'J-00000001-0', codigo: 'PRIVADO', nombre: 'Cliente de prueba',
-      asesor: 'Vendedor Norte', zona: 'Zona privada', diaVisita: 'lunes' };
+      asesor: 'Vendedor Norte', zona: 'Zona privada', sector: { municipio: 'Municipio de prueba', parroquia: 'Parroquia de prueba', ruta: 'R-01' }, diaVisita: 'lunes' };
     const importar = (asesor, otros = []) => call({ accion: 'pv.maestro', token: admin,
       filas: [{ ...c, asesor }, { ...c, documento: 'J0000000101', codigo: '0', nombre: 'Sucursal de prueba' }, ...otros] });
     importar(c.asesor);
@@ -337,7 +337,9 @@ if (require.main === module)
     assert.deepEqual(buscar('00.000.001-0'), perfil);
     assert.equal(perfil.nombre, c.nombre);
     assert.equal(perfil.asesor, c.asesor);
-    assert.deepEqual(Object.keys(perfil).sort(), ['asesor', 'confirmacion', 'habilitado', 'nombre']);
+    assert.deepEqual(Object.keys(perfil).sort(), ['asesor', 'confirmacion', 'diaVisita', 'habilitado', 'nombre', 'sector', 'zona']);
+    assert.equal(perfil.zona, c.zona);
+    assert.deepEqual({ ...perfil.sector }, c.sector);
     assert.equal(perfil.habilitado, true);
     assert.equal(buscar('J0000000101').habilitado, false);
     assert.equal(buscar('0000000101').habilitado, false);
@@ -357,6 +359,7 @@ if (require.main === module)
     const recibo = call({ ...confirmada, documento: '00.000.001-0' }).orden;
     assert.equal(recibo.cliente.documento, 'J000000010');
     assert.equal(recibo.asignacion.diaVisita, 'LUNES');
+    assert.deepEqual({ ...recibo.asignacion.sector }, c.sector);
     assert.equal(recibo.cliente.nombre, c.nombre);
     assert.equal(recibo.asignacion.asesor, 'Vendedor Sur');
     assert.ok(!JSON.stringify(recibo).includes('PRIVADO'));
@@ -364,6 +367,10 @@ if (require.main === module)
     assert.throws(() => buscar('000000010'), /Agrega la letra/);
     assert.equal(buscar('V000000010').nombre, 'Otro perfil');
     assert.throws(() => call({ ...confirmada, documento: '000000010', pedido: { ...confirmada.pedido, id: crypto.randomUUID() } }), /Agrega la letra/);
+    // Un maestro anterior carece del índice numérico. Conserva la distinción entre prefijos.
+    ctx.pvMaestroActivo().getRange(1, 7, 1, 1).setValues([['']]);
+    assert.throws(() => buscar('000000010'), /Agrega la letra/);
+    assert.equal(buscar('0000000101').nombre, 'Sucursal de prueba');
     assert.throws(() => call({ ...confirmada, documento: 'V000000010' }), /otro perfil/);
     assert.equal(call(confirmada).orden.id, recibo.id);
     assert.equal(call({ ...confirmada, documento: '000000010' }).orden.id, recibo.id);
@@ -631,10 +638,10 @@ if (require.main === module)
   });
 
 if (require.main === module)
-  test('Altas por zona con directorio cifrado, empates y existencias del pedido sin token', () => {
+  test('Altas por zona con directorio cifrado, selección de asesor y existencias del pedido sin token', () => {
     const { call, admin, ctx, hojas } = entorno();
-    const zonas = ['Sur','Sur','Sur','Norte','Norte','Oeste'];
-    const asesores = ['A','B','B','A','C','Falta'];
+    const zonas = ['Sur','Sur','Sur','Norte','Norte','Oeste','Sur','Centro','Centro'];
+    const asesores = ['A','B','B','A','C','Falta','C','Recuperación','Directo Oficina'];
     const filas = zonas.map((zona,i) => ({ zona, asesor: asesores[i], documento:'J20000000'+i, nombre:'Prueba '+i, codigo:'TEST' }));
     call({ accion:'pv.maestro', token:admin, filas });
     const lista = [{asesor:'A',telefono:'580000000001'},{asesor:'C',telefono:'580000000002'}];
@@ -644,10 +651,17 @@ if (require.main === module)
     assert.throws(() => activar([lista[0],{...lista[1],telefono:lista[0].telefono}]));
     activar(lista);
     const ruta = zona => call({ accion:'pv.contactoAlta', zona });
-    assert.equal(ruta('sur').contactos[0].asesor, 'A'); assert.equal(ruta('sur').alternativa,true);
+    const sur = ruta('sur').contactos;
+    assert.deepEqual(Array.from(sur,c=>c.asesor),['A','B','C']);
+    assert.equal(sur[0].telefono,lista[0].telefono);
+    assert.equal(sur[1].telefono,'');
+    assert.equal(sur[2].telefono,lista[1].telefono);
+    assert.deepEqual(Object.keys(sur[0]).sort(),['asesor','telefono']);
     assert.deepEqual(Array.from(ruta('NORTE').contactos,c=>c.asesor),['A','C']);
-    assert.equal(ruta('Oeste').contactos.length,0);
-    assert.equal(call({accion:'pv.zonasAlta'}).zonas.length,3);
+    assert.deepEqual(Array.from(ruta('Oeste').contactos,c=>[c.asesor,c.telefono]),[['FALTA','']]);
+    assert.equal(ruta('Centro').contactos.length,0);
+    const directorio=call({accion:'pv.zonasAlta'});
+    assert.equal(directorio.zonas.length,4); assert.equal(directorio.asesoresPorZona,true);
     assert.throws(()=>ruta('desconocida'));
     const props = ctx.PropertiesService.getScriptProperties();
     assert.ok(!props.getProperty('PV_CONTACTOS_WA').includes(lista[0].telefono));
