@@ -683,11 +683,7 @@
       if (/^[0-9]/.test(rif) && err.message === 'Escribe el RIF completo tal como figura en tu perfil.')
         salida.textContent = 'Agrega la letra inicial de tu RIF. El servidor todavía requiere el tipo de persona.';
       if (/^No encontramos ese RIF en el maestro/i.test(err.message)) {
-        const alta = document.createElement('section');
-        alta.className = 'alta-en-carrito';
-        alta.innerHTML = '<h3>Contacta a un vendedor</h3><div class="alta-selector"></div><a href="alta-cliente.html" class="enlace" target="_blank" rel="noopener noreferrer">Abrir en otra pestaña</a>';
-        salida.append(alta);
-        VJContactoZona.montar(alta.querySelector('.alta-selector'));
+        salida.append(' Elige tu zona de cobertura para contactar a un vendedor.');
       }
       const boton = document.createElement('button');
       boton.type = 'button'; boton.className = 'btn btn-mini';
@@ -827,42 +823,45 @@
   function cajaVendedor() {
     const v = vendedorDesbloqueado;
     if (v) return `<div class="caja-vendedor abierta">
-        <div class="cv-texto"><strong><svg class="candado abierto" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path class="arco" d="M8 11V8a4 4 0 0 1 7.5-2"/></svg> Descuentos activos</strong><span>Responsable: <b class="responsable">${esc(v.nombre)}</b> · hasta ${v.maxDescuento}% por producto. Marca “Desc.” junto al precio y escribe el porcentaje.</span></div>
+        <div class="cv-texto"><strong><svg class="candado abierto" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path class="arco" d="M8 11V8a4 4 0 0 1 7.5-2"/></svg> Descuentos activos</strong><span>Responsable: <b class="responsable">${esc(v.nombre)}</b> · hasta ${v.maxDescuento}% por producto. Marca «Descuento» en el producto e indica el porcentaje.</span></div>
         <div class="cv-acciones"><button class="btn btn-mini" data-vendedor="bloquear">Bloquear</button></div></div>`;
     const espera = Math.ceil((bloqueoHasta - Date.now()) / 1000);
     const nombres = vendedores.map(x => `<option value="${esc(x.nombre)}">`).join('');
     return `<div class="caja-vendedor" id="cajaVendedor">
-        <div class="cv-texto"><strong><svg class="candado" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path class="arco" d="M8 11V8a4 4 0 0 1 8 0v3"/></svg> Descuento del responsable</strong><span>${pedido.vendedor ? `Descuentos autorizados por ${esc(pedido.vendedor.nombre)}. Para cambiar los descuentos, desbloquea de nuevo.` : 'Escribe quién es el responsable del descuento y su clave para desbloquear la casilla “Desc.” de cada producto.'}</span></div>
+        <div class="cv-texto"><strong><svg class="candado" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path class="arco" d="M8 11V8a4 4 0 0 1 8 0v3"/></svg> Descuento del responsable</strong><span>${pedido.vendedor ? `Descuentos autorizados por ${esc(pedido.vendedor.nombre)}. Para cambiar los descuentos, desbloquea de nuevo.` : 'Ingresa los datos de quien autoriza el descuento.'}</span></div>
         <div class="fila-clave">
-          <label class="sr-only" for="responsableDesc">Responsable del descuento</label>
-          <input id="responsableDesc" list="listaResponsables" placeholder="Responsable (nombre)" autocomplete="off" value="${esc(responsableTecleado)}" ${espera > 0 ? 'disabled' : ''}>
+          <label class="campo"><span>Responsable del descuento</span>
+            <input id="responsableDesc" list="listaResponsables" placeholder="Nombre y apellido" enterkeyhint="next" autocomplete="off" value="${esc(responsableTecleado)}" ${espera > 0 ? 'disabled' : ''}>
+          </label>
           <datalist id="listaResponsables">${nombres}</datalist>
-          <label class="sr-only" for="claveVendedor">Clave</label>
-          <input type="password" id="claveVendedor" placeholder="Clave" autocomplete="off" ${espera > 0 ? 'disabled' : ''}>
+          <label class="campo"><span>Clave del responsable</span>
+            <input type="password" id="claveVendedor" enterkeyhint="go" autocomplete="off" aria-describedby="errorClave" ${espera > 0 ? 'disabled' : ''}>
+          </label>
           <button class="btn btn-azul" data-vendedor="desbloquear" ${espera > 0 ? 'disabled' : ''}>Desbloquear</button>
         </div>
         <div class="error-clave" id="errorClave" aria-live="polite">${espera > 0 ? `Demasiados intentos. Espera ${espera} segundos.` : ''}</div></div>`;
   }
-  function resumenHTML(s) {
+  function resumenHTML(s, ajuste = '') {
     const t = s.totales;
-    return `<div class="resumen">
+    return `<h3 class="titulo-resumen">Resumen del prepedido</h3>${ajuste}<div class="resumen">
         <div><span>Artículos</span><strong>${t.unidades.toLocaleString('es-VE')}</strong></div>
         ${t.ahorro > 0 || t.vendedor > 0 ? `<div><span>Subtotal</span><span>${dinero(t.base)}</span></div>` : ''}
         ${t.ahorro > 0 ? `<div class="ahorro-total"><span>Ahorro por promociones</span><span>-${dinero(t.ahorro)}</span></div>` : ''}
-        ${t.vendedor > 0 ? `<div class="ahorro-total"><span>Descuento por producto${s.vendedor ? ` (${esc(s.vendedor.nombre)})` : ''}</span><span>-${dinero(t.vendedor)}</span></div>` : ''}
-        ${t.pedido > 0 ? `<div class="ahorro-total"><span>Descuento sobre el pedido (-${t.pedidoPct}%)${s.vendedor ? ` · ${esc(s.vendedor.nombre)}` : ''}</span><span>-${dinero(t.pedido)}</span></div>` : ''}
+        ${t.vendedor > 0 ? `<div class="ahorro-total"><span>Descuento por producto</span><span>-${dinero(t.vendedor)}</span></div>` : ''}
+        ${t.pedido > 0 ? `<div class="ahorro-total"><span>Descuento sobre el pedido (-${t.pedidoPct}%)</span><span>-${dinero(t.pedido)}</span></div>` : ''}
         ${t.descTotal > 0 ? `<div class="desc-total"><span>Descuento total del pedido<small>${t.descTotalPct}% del subtotal${s.tasa ? ' · ' + bsDe(t.descTotal, s) : ''}</small></span><strong>-${dinero(t.descTotal)}</strong></div>` : ''}
+        ${(t.vendedor > 0 || t.pedido > 0) && s.vendedor ? `<p class="firma-descuento">Responsable del descuento <strong>${esc(s.vendedor.nombre)}</strong></p>` : ''}
         <div class="gran-total"><span>Total</span><span data-tween="usd" data-valor="${t.final}">${dinero(t.final)}</span></div>
-        ${s.tasa ? `<div class="total-bs"><span>Total en bolívares<small>Tasa BCV ${VJ.dineroBs(s.tasa.tasa)}${s.tasa.fecha ? ' del ' + esc(s.tasa.fecha.split('-').reverse().join('/')) : ''}. Referencial: se cobra con la tasa del día del pago.</small></span><strong data-tween="bs" data-valor="${VJ.bolivares(t.final, s.tasa.tasa)}">${bsDe(t.final, s)}</strong></div>` : ''}
+        ${s.tasa ? `<div class="total-bs"><span>Total en bolívares</span><strong data-tween="bs" data-valor="${VJ.bolivares(t.final, s.tasa.tasa)}">${bsDe(t.final, s)}</strong><small>Tasa BCV ${VJ.dineroBs(s.tasa.tasa)}${s.tasa.fecha ? ' del ' + esc(s.tasa.fecha.split('-').reverse().join('/')) : ''}. Referencial: se cobra con la tasa del día del pago.</small></div>` : ''}
       </div>`;
   }
   function botonesHTML(registrado) {
     return `<div class="botones-pedido">
         ${registrado ? '' : '<button class="btn btn-primario btn-ancho" data-vendedor="registrar">Enviar pedido al vendedor</button>'}
         ${TIENDA.whatsapp && pedido.registro?.estado === 'enviado' ? '<button class="btn btn-primario btn-ancho" data-pedido="whatsapp">Enviar por WhatsApp</button>' : ''}
-        <button class="btn ${TIENDA.whatsapp ? 'btn-azul' : 'btn-primario'}" data-pedido="imagen">${registrado ? 'Descargar pedido' : 'Descargar borrador'}</button>
+        <button class="btn" data-pedido="imagen">${registrado ? 'Descargar pedido' : 'Descargar borrador'}</button>
         <button class="btn" data-pedido="copiar">${registrado ? 'Copiar texto' : 'Copiar borrador'}</button>
-        ${registrado ? '<button class="btn btn-azul btn-ancho" data-pedido="nuevo">Nuevo pedido</button>' : '<button class="btn btn-ancho" data-pedido="vaciar" style="height:38px;font-size:13px;color:var(--gris)">Vaciar pedido</button>'}
+        ${registrado ? '<button class="btn btn-azul btn-ancho" data-pedido="nuevo">Nuevo pedido</button>' : '<button class="btn btn-ancho" data-pedido="vaciar">Vaciar pedido</button>'}
       </div>`;
   }
   function renderCarritoRegistrado() {
@@ -879,9 +878,12 @@
       </div>` + r.lineas.map(l => {
         const p = porId.get(l.id) || { id: l.id, producto: l.producto, marca: l.marca, categoria: 'otros', imagen: '' };
         return `<div class="linea-pedido congelada" data-id="${l.id}">
-          <div class="mini">${imagenHTML(p, p.imagen)}</div>
-          <div><div class="n">${esc(l.producto)}</div>
-            <div class="s">${esc(l.marca)}${l.codigo ? ' · Cód. ' + esc(l.codigo) : ''} · ${l.q} × ${dinero(l.precioFinal)}${l.descCatalogo ? ` <span class="ahorro">(-${l.descCatalogo}%)</span>` : ''}${l.dv ? ` <span class="dv-sello">vendedor -${l.dv}%</span>` : ''}</div></div>
+          <div class="cab-linea">
+            <div class="mini">${imagenHTML(p, p.imagen)}</div>
+            <div><div class="n">${esc(l.producto)}</div>
+              <div class="s">${esc(l.marca)}${l.codigo ? ' · Cód. ' + esc(l.codigo) : ''} · ${l.q} × ${dinero(l.precioFinal)}${l.descCatalogo ? ` <span class="ahorro">(-${l.descCatalogo}%)</span>` : ''}${l.dv ? ` <span class="dv-sello">vendedor -${l.dv}%</span>` : ''}</div>
+            </div>
+          </div>
           <div class="total-linea">${dinero(l.totalLinea)}${r.tasa ? `<span class="bs-linea">${bsDe(l.totalLinea, r)}</span>` : ''}</div>
         </div>`;
       }).join('') + `
@@ -890,9 +892,13 @@
     animarTotales();
   }
   function renderCarrito() {
-    if (pedido.registro) { renderCarritoRegistrado(); return; }
+    if (pedido.registro) {
+      $('#irAlResumen').hidden = false;
+      renderCarritoRegistrado(); return;
+    }
     const cuerpo = $('#contenidoCarrito'), pie = $('#pieCarrito');
     const lineas = lineasPedido();
+    $('#irAlResumen').hidden = !lineas.length;
     const avisos = avisosPedido.length ? `<div class="aviso">${avisosPedido.map(esc).join('<br>')}</div>` : '';
     if (!lineas.length) {
       cuerpo.innerHTML = avisos + `<div class="vacio" style="box-shadow:none"><h3>Tu pedido está vacío</h3><p>Agrega productos desde el catálogo con el botón “Agregar”.</p><button class="btn btn-azul" data-cerrar>Seguir comprando</button></div>`;
@@ -900,6 +906,7 @@
     }
     const bloqueado = !vendedorDesbloqueado;
     const descuentosAbiertos = cuerpo.querySelector('.acceso-descuentos')?.open;
+    const cobertura = cuerpo.querySelector('.cobertura-prepedido');
     const fichaCliente = `
       <div class="cliente-prepedido"><h3>Datos del cliente</h3>
         ${envioAnterior ? `<button type="button" class="enlace" id="volverConsultaRif">Volver a la consulta por RIF</button>
@@ -909,35 +916,44 @@
         <div id="perfilMaestro" role="status"></div>
         <p class="nota">${AVISO_DOCUMENTO}</p>
         <div id="estadoEnvioPV" role="status" aria-live="polite"></div>
+        <div class="cobertura-prepedido"><div class="alta-selector"></div><a href="alta-cliente.html" class="enlace" target="_blank" rel="noopener noreferrer">Abrir en otra pestaña</a></div>
       </div>`;
     cuerpo.innerHTML = avisos + fichaCliente + (bloqueado ? `<details class="acceso-descuentos" ${descuentosAbiertos ? 'open' : ''}><summary>Descuentos del vendedor</summary>${cajaVendedor()}</details>` : cajaVendedor()) + `<h3 class="titulo-lineas">Productos (${lineas.length})</h3>` + lineas.map(({ p, q, it }, i) => {
       const { pr, dv, unitC } = precioLinea(p, it);
       const conDesc = pr.descuento || dv;
       return `<div class="linea-pedido tarjeta-linea" style="--i:${Math.min(i, 12)}" data-id="${p.id}">
-        <div class="mini">${imagenHTML(p, p.imagen)}</div>
-        <div>
-          <div class="n">${esc(p.producto)}</div>
-          <div class="s">${esc(p.marca)}${p.unidad ? ' · ' + esc(VJ.nombreUnidad(p.unidad)) : ''}${p.codigo ? ' · Cód. ' + esc(p.codigo) : ''}</div>
-          <div class="precio-fila">
+        <div class="cab-linea">
+          <div class="mini">${imagenHTML(p, p.imagen)}</div>
+          <div><div class="n">${esc(p.producto)}</div>
+            <div class="s">${esc(p.marca)}${p.unidad ? ' · ' + esc(VJ.nombreUnidad(p.unidad)) : ''}${p.codigo ? ' · Cód. ' + esc(p.codigo) : ''}</div>
             <span class="pu">${dinero(unitC / 100)} c/u${pr.descuento ? ` <span class="ahorro">(-${pr.descuento}%)</span>` : ''}</span>
-            <label ${bloqueado && !it.dvActivo ? 'hidden' : ''} class="dv-check${bloqueado ? ' bloqueado' : ''}" title="${bloqueado ? 'Bloqueado: desbloquea con la clave del responsable' : 'Descuento del responsable'}"><input type="checkbox" data-linea="dv-check" ${it.dvActivo ? 'checked' : ''} aria-label="Descuento para ${esc(p.producto)}"><span>${bloqueado ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>' : ''}Desc.</span></label>
-            <span ${bloqueado && !it.dvActivo ? 'hidden' : ''} class="dv-pct${bloqueado ? ' bloqueado' : ''}"><input type="text" inputmode="decimal" data-linea="dv" value="${it.dvActivo && it.dv ? it.dv : ''}" placeholder="0" ${bloqueado ? 'readonly' : ''} aria-label="Porcentaje de descuento para ${esc(p.producto)}">%</span>
-          </div>
-          <div class="cantidad">
-            <button type="button" data-linea="menos" aria-label="Restar uno">−</button>
-            <input type="number" inputmode="numeric" min="0" max="${p.stock}" value="${q}" data-linea="valor" aria-label="Cantidad de ${esc(p.producto)}">
-            <button type="button" data-linea="mas" aria-label="Sumar uno">+</button>
           </div>
         </div>
-        <div class="total-linea">${dinero(unitC * q / 100)}${tasa ? `<span class="bs-linea">${enBs(unitC * q / 100)}</span>` : ''}${conDesc ? `<s>${dinero(VJ.centavos(pr.base) * q / 100)}</s>` : ''}<button class="btn-quitar" data-linea="quitar">Quitar</button></div>
+        <div class="total-linea">${dinero(unitC * q / 100)}${tasa ? `<span class="bs-linea">${enBs(unitC * q / 100)}</span>` : ''}${conDesc ? `<s>${dinero(VJ.centavos(pr.base) * q / 100)}</s>` : ''}</div>
+        <div class="cantidad">
+          <button type="button" data-linea="menos" aria-label="Restar uno">−</button>
+          <input type="number" inputmode="numeric" min="0" max="${p.stock}" value="${q}" data-linea="valor" aria-label="Cantidad de ${esc(p.producto)}">
+          <button type="button" data-linea="mas" aria-label="Sumar uno">+</button>
+        </div>
+        <div class="opciones-linea">
+          <div class="precio-fila" ${bloqueado && !it.dvActivo ? 'hidden' : ''}>
+            <label class="dv-check${bloqueado ? ' bloqueado' : ''}" title="${bloqueado ? 'Bloqueado: desbloquea con la clave del responsable' : 'Descuento del responsable'}"><input type="checkbox" data-linea="dv-check" ${it.dvActivo ? 'checked' : ''} aria-label="Descuento para ${esc(p.producto)}"><span>${bloqueado ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>' : ''}Descuento</span></label>
+            <span class="dv-pct${bloqueado ? ' bloqueado' : ''}"><input type="text" inputmode="decimal" data-linea="dv" value="${it.dvActivo && it.dv ? it.dv : ''}" placeholder="0" ${bloqueado ? 'readonly' : ''} aria-label="Porcentaje de descuento para ${esc(p.producto)}">%</span>
+          </div>
+          <button class="btn-quitar" data-linea="quitar" aria-label="Quitar ${esc(p.producto)}">Quitar</button>
+        </div>
       </div>`;
     }).join('');
+    const nuevaCobertura = cuerpo.querySelector('.cobertura-prepedido');
+    if (cobertura) nuevaCobertura.replaceWith(cobertura);
+    else VJContactoZona.montar(nuevaCobertura.querySelector('.alta-selector'));
     const bloq = !vendedorDesbloqueado;
     const tope = vendedorDesbloqueado ? vendedorDesbloqueado.maxDescuento : TIENDA.topeClavePanel;
-    pie.innerHTML = `<div ${bloq && !pedido.descPedido ? 'hidden' : ''} class="desc-pedido${bloq ? ' bloqueado' : ''}">
+    const ajuste = `<div ${bloq && !pedido.descPedido ? 'hidden' : ''} class="desc-pedido${bloq ? ' bloqueado' : ''}">
         <label for="descPedido"><strong>Descuento sobre el pedido</strong><small>${bloq ? 'Bloqueado: desbloquea con el responsable y la clave.' : `Se aplica al total · hasta ${tope}%`}</small></label>
         <span class="dv-pct${bloq ? ' bloqueado' : ''}"><input type="text" inputmode="decimal" id="descPedido" data-desc-pedido value="${pedido.descPedido > 0 ? pedido.descPedido : ''}" placeholder="0" ${bloq ? 'readonly' : ''}>%</span>
-      </div>` + resumenHTML(snapshotPedido()) + botonesHTML(false);
+      </div>`;
+    pie.innerHTML = resumenHTML(snapshotPedido(), ajuste) + botonesHTML(false);
     if (envioAnterior) {
       $('#volverConsultaRif').onclick = () => { envioAnterior = false; limpiarRif(); renderCarrito(); };
       prepararPerfil();
@@ -966,7 +982,8 @@
   /* ---------- Registro del prepedido en el conector ---------- */
   function dialogo(html, aceptar, alCerrar) {
     return new Promise(ok => {
-      const d = document.createElement('dialog'); d.className = 'consent';
+      const d = document.createElement('dialog'); d.className = 'consent confirmar-prepedido';
+      d.setAttribute('aria-labelledby', 'tituloConfirmacion');
       d.innerHTML = `<form method="dialog">${html}<div class="acciones-dlg"><button class="btn" value="no">Cancelar</button><button class="btn btn-primario" value="si">${esc(aceptar)}</button></div></form>`;
       document.body.appendChild(d);
       d.addEventListener('close', () => { if (alCerrar) alCerrar(d); ok(d.returnValue === 'si'); d.remove(); });
@@ -999,9 +1016,16 @@
         perfil = modoAnterior ? null : await verificarPerfil(c);
       }
       const descuento = sn.lineas.some(l => l.dv>0) || sn.descPedido>0;
-      const credencial = descuento ? '<label class="campo"><span>Acceso privado del asesor o de administración para autorizar el descuento</span><input type="password" id="pvAutorizar" autocomplete="off"></label>' : '';
+      const credencial = descuento ? `<div class="autorizacion-envio"><label class="campo"><span>Clave de autorización del descuento</span><input type="password" id="pvAutorizar" autocomplete="off" aria-describedby="ayudaAutorizacion"></label><small id="ayudaAutorizacion">Usa el acceso privado del asesor o de administración.</small></div>` : '';
       let token = '';
-      const ok = await dialogo(`<h2>Enviar pedido al vendedor</h2>${perfil ? `<p>${esc(perfil.nombre)} · ${esc(perfil.asesor)}</p>` : ''}<p>Documento ${esc(c.documento)} · ${sn.lineas.length} producto(s) · ${dinero(sn.totales.final)}</p><p>${AVISO_DOCUMENTO}</p>${credencial}`,'Confirmar envío', d => {token=d.querySelector('#pvAutorizar')?.value.trim() || '';});
+      const ok = await dialogo(`<h2 id="tituloConfirmacion">Enviar pedido al vendedor</h2>
+        <dl class="datos-envio">
+          ${perfil ? `<dt>Cliente</dt><dd>${esc(perfil.nombre)}</dd><dt>Vendedor</dt><dd>${esc(perfil.asesor)}</dd>` : ''}
+          <dt>Documento</dt><dd>${esc(c.documento)}</dd>
+          ${descuento && sn.vendedor ? `<dt>Responsable del descuento</dt><dd>${esc(sn.vendedor.nombre)}</dd>` : ''}
+        </dl>
+        <div class="importe-envio"><span>Total · ${sn.lineas.length} ${sn.lineas.length === 1 ? 'producto' : 'productos'}</span><strong>${dinero(sn.totales.final)}</strong></div>
+        ${credencial}<p class="nota">${AVISO_DOCUMENTO}</p>`,'Confirmar envío', d => {token=d.querySelector('#pvAutorizar')?.value.trim() || '';});
       if (!ok) return;
       if (descuento && !token) throw new Error('Indica el acceso privado que autoriza el descuento.');
       pedido.intento = pedido.intento || crypto.randomUUID();
@@ -1151,6 +1175,9 @@
     document.querySelectorAll('.hoja.abierta').forEach(h => h.classList.remove('abierta'));
     const h = $(sel);
     ultimoFoco = document.activeElement;
+    if (sel === '#hojaCarrito') {
+      for (const zona of h.querySelectorAll('.cuerpo-prepedido, #contenidoCarrito, #pieCarrito')) zona.scrollTop = 0;
+    }
     h.classList.add('abierta'); $('#velo').classList.add('abierto');
     document.body.style.overflow = 'hidden';
     setTimeout(() => { const f = h.querySelector('.btn-cerrar'); f && f.focus({ preventScroll: true }); }, 60);
@@ -1341,7 +1368,7 @@
       if (e.key === 'Enter' && e.target.id === 'responsableDesc') { e.preventDefault(); const k = $('#claveVendedor'); k && k.focus(); return; }
       if (e.key === 'Enter' && e.target.id === 'claveVendedor') { e.preventDefault(); desbloquearVendedor(); return; }
       if (e.key === 'Enter' && e.target.matches('[data-linea="dv"], [data-desc-pedido]')) { e.target.blur(); return; }
-      if (e.key === 'Escape') cerrarHojas();
+      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) cerrarHojas();
       if (e.key === 'Enter' && e.target.matches('[data-f-min],[data-f-max]')) e.target.blur();
     });
 
@@ -1382,6 +1409,11 @@
       const abrir = () => setTimeout(abrirAccesoAdmin, 150);
       if (window.VJ_CONSENTIMIENTO && !VJ_CONSENTIMIENTO.vigente()) document.addEventListener('vj:consentimiento', abrir, { once: true }); else abrir();
     }
+    $('#irAlResumen').addEventListener('click', () => {
+      const pie = $('#pieCarrito');
+      pie.focus({ preventScroll: true });
+      pie.scrollIntoView({ block: 'start' });
+    });
     $('#abrirCarrito').addEventListener('click', () => { reconciliarPedido(); renderCarrito(); abrirHoja('#hojaCarrito'); });
     $('#abrirFiltros').addEventListener('click', () => { renderFiltros(); abrirHoja('#hojaFiltros'); });
 

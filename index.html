@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icono.png">
 <link rel="preload" href="bricolage.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="hanken.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="tienda.css?v=20261211zona">
+<link rel="stylesheet" href="tienda.css?v=20261211pantalla">
 </head>
 <body class="entra">
 <a class="saltar" href="#catalogo">Saltar al catálogo</a>
@@ -159,10 +159,15 @@
 
 <!-- Carrito / Mi pedido -->
 <aside class="hoja" id="hojaCarrito" role="dialog" aria-modal="true" aria-labelledby="tCarrito">
-  <div class="asa"></div>
-  <div class="hoja-cab"><h2 id="tCarrito">Mi prepedido</h2><button class="btn-cerrar" data-cerrar aria-label="Cerrar pedido"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
-  <div class="hoja-cuerpo" id="contenidoCarrito"></div>
-  <div class="hoja-pie" id="pieCarrito"></div>
+  <div class="hoja-cab">
+    <h2 id="tCarrito">Mi prepedido</h2>
+    <button type="button" class="enlace" id="irAlResumen" hidden>Ver total</button>
+    <button class="btn-cerrar" data-cerrar aria-label="Cerrar pedido"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+  </div>
+  <div class="cuerpo-prepedido">
+    <div class="hoja-cuerpo" id="contenidoCarrito"></div>
+    <section class="hoja-pie" id="pieCarrito" aria-label="Resumen del prepedido" tabindex="-1"></section>
+  </div>
 </aside>
 
 <div class="pedido-captura" id="pedidoCaptura" aria-hidden="true"></div>
@@ -174,7 +179,7 @@
 <script src="pedido-local.js?v=20261208pv"></script>
 <script src="consentimiento.js?v=20261208pv"></script>
 <script src="comun.js?v=20261210stk"></script>
-<script src="contacto-zona.js?v=20261211zona"></script>
-<script src="tienda.js?v=20261211zona"></script>
+<script src="contacto-zona.js?v=20261211pantalla"></script>
+<script src="tienda.js?v=20261211pantalla"></script>
 </body>
 </html>
