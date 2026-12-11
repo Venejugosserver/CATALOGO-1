@@ -20,7 +20,7 @@
     if (!consultaZonas) consultaZonas = cargarDirectorio().catch(e => { consultaZonas = null; throw e; });
     return consultaZonas;
   }
-  const zonaNoListada = '__otra_zona__';
+  let instancia = 0;
   const contactoGeneral = '+58 412-5016394';
   function enlaceWhatsApp(telefono, texto, etiqueta) {
     const enlace = document.createElement('a');
@@ -33,21 +33,112 @@
     salida.append(enlaceWhatsApp(contactoGeneral, 'Hola, quisiera consultar la cobertura para mi negocio.',
       'WhatsApp de cobertura · ' + contactoGeneral));
   }
-  async function montar(raiz) {
-    raiz.innerHTML = '<label class="campo"><span>Zona de cobertura</span><select><option value="">Cargando zonas…</option></select></label><div class="resultado-contacto" role="status"></div>';
-    const selector = raiz.querySelector('select'), salida = raiz.querySelector('[role="status"]');
-    selector.add(new Option('Mi zona no aparece', zonaNoListada));
-    selector.onchange = mostrar;
-    let turno = 0, directorio;
-    async function mostrar() {
-      const peticion = ++turno, zona = selector.value;
-      salida.replaceChildren();
-      if (!zona) return;
-      if (zona === zonaNoListada) {
-        salida.textContent = 'Consulta si podemos atender tu zona.';
+  function montar(raiz) {
+    const idLista = 'zonas-coincidentes-' + (++instancia);
+    raiz.innerHTML = `<label class="campo"><span>Zona de cobertura</span>
+      <input type="search" role="combobox" autocomplete="off" spellcheck="false" enterkeyhint="search"
+        placeholder="Escribe el nombre de tu zona" aria-autocomplete="list" aria-expanded="false" aria-controls="${idLista}">
+      </label>
+      <ul class="opciones-zona" id="${idLista}" role="listbox" aria-label="Zonas de cobertura" hidden></ul>
+      <div class="estado-zonas" role="status">Cargando zonas…</div>
+      <button type="button" class="enlace otra-zona">Mi zona no aparece</button>
+      <div class="resultado-contacto" role="status"></div>`;
+    const campo = raiz.querySelector('input'), lista = raiz.querySelector('[role="listbox"]');
+    const estado = raiz.querySelector('.estado-zonas'), salida = raiz.querySelector('.resultado-contacto');
+    let turno = 0, directorio, indice = -1;
+
+    function cerrarLista() {
+      lista.hidden = true;
+      campo.setAttribute('aria-expanded', 'false');
+      campo.removeAttribute('aria-activedescendant');
+      indice = -1;
+    }
+    function filtrar() {
+      if (!directorio) return;
+      const palabras = VJ.terminosBusqueda(campo.value);
+      const coincidencias = directorio.zonas.filter(zona => {
+        const nombre = VJ.normTexto(zona);
+        return palabras.every(palabra => nombre.includes(palabra));
+      });
+      cerrarLista();
+      lista.replaceChildren();
+      for (const [i, zona] of coincidencias.entries()) {
+        const opcion = document.createElement('li');
+        opcion.id = idLista + '-' + i;
+        opcion.setAttribute('role', 'option');
+        opcion.setAttribute('aria-selected', 'false');
+        opcion.textContent = zona;
+        lista.append(opcion);
+      }
+      if (!coincidencias.length) {
+        estado.textContent = 'No encontramos esa zona.';
+        salida.replaceChildren();
         ofrecerContactoGeneral(salida);
         return;
       }
+      estado.textContent = '';
+      lista.hidden = false;
+      lista.scrollTop = 0;
+      campo.setAttribute('aria-expanded', 'true');
+    }
+    function elegir(opcion) {
+      campo.value = opcion.textContent;
+      cerrarLista();
+      estado.textContent = '';
+      mostrar(campo.value);
+    }
+    campo.onfocus = filtrar;
+    campo.onclick = () => { if (lista.hidden) filtrar(); };
+    campo.oninput = () => {
+      if (!directorio) return;
+      turno++;
+      salida.replaceChildren();
+      filtrar();
+    };
+    const otraZona = raiz.querySelector('.otra-zona');
+    campo.onblur = e => { if (e.relatedTarget !== otraZona) cerrarLista(); };
+    otraZona.onblur = cerrarLista;
+    campo.onkeydown = e => {
+      if (e.isComposing) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (lista.hidden) filtrar();
+        if (lista.hidden) return;
+        e.preventDefault();
+        const opciones = lista.children;
+        if (indice >= 0) opciones[indice].setAttribute('aria-selected', 'false');
+        if (e.key === 'ArrowDown') indice = Math.min(indice + 1, opciones.length - 1);
+        else indice = indice < 0 ? opciones.length - 1 : Math.max(0, indice - 1);
+        const activa = opciones[indice];
+        activa.setAttribute('aria-selected', 'true');
+        campo.setAttribute('aria-activedescendant', activa.id);
+        activa.scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Enter' && !lista.hidden) {
+        e.preventDefault();
+        const opcion = lista.children[indice] || Array.from(lista.children).find(
+          item => VJ.normTexto(item.textContent) === VJ.normTexto(campo.value)
+        ) || lista.firstElementChild;
+        elegir(opcion);
+      } else if (e.key === 'Tab') {
+        cerrarLista();
+      } else if (e.key === 'Escape' && (!lista.hidden || campo.value)) {
+        e.stopPropagation();
+        if (!lista.hidden) { e.preventDefault(); cerrarLista(); }
+      }
+    };
+    lista.onmousedown = e => e.preventDefault();
+    lista.onclick = e => {
+      const opcion = e.target.closest('[role="option"]');
+      if (opcion) { elegir(opcion); campo.blur(); }
+    };
+    otraZona.onclick = () => {
+      turno++;
+      cerrarLista();
+      salida.replaceChildren();
+      ofrecerContactoGeneral(salida);
+    };
+
+    async function mostrar(zona) {
+      const peticion = ++turno;
       salida.textContent = 'Buscando al vendedor de tu zona…';
       try {
         const r = await directorio.contacto(zona);
@@ -63,36 +154,37 @@
         if (!contactos.length) ofrecerContactoGeneral(salida);
       } catch {
         if (raiz.isConnected && peticion === turno) {
-          reintentar('No se pudo consultar el vendedor.', mostrar);
+          reintentar(salida, 'No se pudo consultar el vendedor.', () => mostrar(zona));
           ofrecerContactoGeneral(salida);
         }
       }
     }
-    function reintentar(texto, accion) {
-      salida.textContent = texto + ' ';
+    function reintentar(contenedor, texto, accion) {
+      contenedor.textContent = texto + ' ';
       const boton = document.createElement('button');
       boton.type = 'button'; boton.className = 'enlace'; boton.textContent = 'Reintentar';
-      boton.onclick = accion; salida.append(boton);
+      boton.onclick = accion; contenedor.append(boton);
     }
-    try {
-      directorio = await zonas();
-      if (!selector.isConnected) return;
-      selector.options[0].text = 'Selecciona tu zona';
-      const disponibles = document.createElement('optgroup');
-      disponibles.label = 'Zonas disponibles';
-      for (const z of directorio.zonas) disponibles.append(new Option(z, z));
-      selector.append(disponibles);
-      if (directorio.periodo) {
-        const periodo = document.createElement('small'); periodo.className = 'nota';
-        periodo.textContent = 'Directorio de ' + directorio.periodo.toLowerCase(); raiz.append(periodo);
+    async function cargarZonas() {
+      estado.textContent = 'Cargando zonas…';
+      salida.replaceChildren();
+      try {
+        directorio = await zonas();
+        if (!campo.isConnected) return;
+        estado.textContent = '';
+        if (document.activeElement === campo) filtrar();
+        if (directorio.periodo) {
+          const periodo = document.createElement('small'); periodo.className = 'nota';
+          periodo.textContent = 'Directorio de ' + directorio.periodo.toLowerCase(); raiz.append(periodo);
+        }
+      } catch {
+        if (!campo.isConnected) return;
+        reintentar(estado, 'El directorio de vendedores no está disponible.', () => { campo.focus(); cargarZonas(); });
+        salida.replaceChildren();
+        ofrecerContactoGeneral(salida);
       }
-    } catch {
-      if (!selector.isConnected) return;
-      selector.options[0].text = 'Zonas no disponibles';
-      selector.options[0].disabled = true;
-      reintentar('El directorio de vendedores no está disponible.', () => montar(raiz));
-      ofrecerContactoGeneral(salida);
     }
+    return cargarZonas();
   }
   window.VJContactoZona = { montar };
   const contenedor = document.getElementById('contactoZona');

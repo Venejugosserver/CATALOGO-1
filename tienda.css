@@ -946,7 +946,7 @@ dialog.consent::backdrop { background: rgba(4, 14, 60, .62); backdrop-filter: bl
 #contenidoCarrito, #pieCarrito { min-width: 0; padding: var(--margen-pedido); overflow: visible; }
 #contenidoCarrito { container-type: inline-size; }
 #pieCarrito { background: white; }
-#hojaCarrito .campo input, .alta-selector select, #contactoZona select, #hojaCarrito .campo select {
+#hojaCarrito .campo input, #contactoZona .campo input, #hojaCarrito .campo select {
   width: 100%; min-width: 0; min-height: 46px; border: 1px solid var(--linea);
   padding: 9px 12px; border-radius: 10px; background: white; font-size: 16px;
 }
@@ -961,6 +961,20 @@ dialog.consent::backdrop { background: rgba(4, 14, 60, .62); backdrop-filter: bl
 #perfilMaestro > label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 #perfilMaestro input[type="checkbox"] { flex: none; width: 19px; height: 19px; accent-color: var(--azul); }
 .cobertura-prepedido { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--linea); }
+.opciones-zona {
+  max-height: min(13rem, 34vh); overflow-y: auto; overscroll-behavior: contain;
+  list-style: none; margin: 4px 0; padding: 0; background: white;
+  border: 1px solid var(--linea); border-radius: 10px;
+}
+.opciones-zona [role="option"] {
+  display: flex; align-items: center; min-height: 44px; padding: 8px 12px;
+  cursor: pointer; overflow-wrap: anywhere;
+}
+.opciones-zona [role="option"] + [role="option"] { border-top: 1px solid var(--linea); }
+.opciones-zona [aria-selected="true"] { background: var(--azul-050); color: var(--azul-900); }
+@media (hover: hover) { .opciones-zona [role="option"]:hover { background: var(--azul-050); } }
+.estado-zonas { color: var(--gris); font-size: 14px; }
+.otra-zona { min-height: 44px; }
 .cobertura-prepedido > .enlace { display: inline-flex; align-items: center; min-height: 44px; }
 .cobertura-prepedido .campo { margin: 0 0 4px; }
 .resultado-contacto .whatsapp-alta {
