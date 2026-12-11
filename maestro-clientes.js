@@ -67,6 +67,87 @@
     }
   });
   const token = () => $('pvClaveAdmin').value.trim();
+  let contactos = [], compartidos = new Set();
+  const contactosActivos = () => contactos.filter(c => !compartidos.has(c.telefono) || $('pvCompartidoWa').checked);
+  const mensajeWa = texto => { $('pvResultadoWa').textContent = texto; };
+  $('pvArchivoWa').addEventListener('change', async e => {
+    const archivo = e.target.files[0];
+    contactos = []; compartidos = new Set(); $('pvGuardarWa').disabled = true; $('pvRepetidosWa').hidden = true; $('pvCompartidoWa').checked = false;
+    if (!archivo) return;
+    try {
+      const libro = XLSX.read(await archivo.arrayBuffer(), { type: 'array' });
+      const filas = XLSX.utils.sheet_to_json(libro.Sheets[libro.SheetNames[0]], { header: 1, defval: '', raw: false });
+      const campos = ['NOMBRE','APELLIDO','NRO DE TELEFONO'];
+      const inicio = filas.findIndex(r => campos.every(c => r.map(norma).includes(c)));
+      if (inicio < 0) throw new Error('El directorio debe incluir Nombre, Apellido y Nro de Telefono.');
+      const [nom, ape, tel] = campos.map(c => filas[inicio].map(norma).indexOf(c));
+      const lista = [], vistos = new Set();
+      for (const [i, r] of filas.slice(inicio+1).entries()) {
+        if (![r[nom],r[ape],r[tel]].some(Boolean)) continue;
+        const nombre = norma([r[nom],r[ape]].join(' '));
+        const asesor = nombre === 'RICARDO GONZALES' ? 'RICARDO GONZALEZ' : nombre;
+        let telefono = String(r[tel] || '').trim().replace(/[\s()+.-]/g, '').replace(/^00/, '');
+        if (/^0\d{10}$/.test(telefono)) telefono = '58' + telefono.slice(1);
+        if (!asesor || vistos.has(asesor) || !/^[1-9]\d{7,14}$/.test(telefono))
+          throw new Error('Revisa el nombre y el teléfono de la fila ' + (inicio+i+2) + '.');
+        lista.push({ asesor, telefono }); vistos.add(asesor);
+      }
+      if (!lista.length) throw new Error('El directorio está vacío.');
+      if (e.target.files[0] !== archivo) return;
+      contactos = lista;
+      const telefonos = new Set();
+      for (const c of lista) {
+        if (telefonos.has(c.telefono)) compartidos.add(c.telefono);
+        telefonos.add(c.telefono);
+      }
+      $('pvRepetidosWa').hidden = !compartidos.size;
+      $('pvGuardarWa').disabled = false;
+      const revisar = lista.filter(c => compartidos.has(c.telefono)).map(c => c.asesor);
+      mensajeWa(lista.length + ' contactos leídos. ' + (revisar.length ? 'Línea repetida para ' + revisar.join(', ') + '. Se excluye hasta tu confirmación.' : 'La activación sustituye el directorio comercial.'));
+    } catch (err) { if (e.target.files[0] === archivo) mensajeWa(err.message); }
+  });
+  $('pvGuardarWa').onclick = async () => {
+    if (!token()) return mensajeWa('Introduce el acceso privado de administración.');
+    const lista = contactosActivos();
+    if (!lista.length) return mensajeWa('Falta al menos una línea comercial confirmada.');
+    if (!confirm('¿Activar estos ' + lista.length + ' WhatsApp comerciales para la atención por zona?')) return;
+    $('pvGuardarWa').disabled = true; $('pvArchivoWa').disabled = true;
+    try {
+      const r = await VJ.conector('pv.contactosWa', { token: token(), contactos: lista, compartidos: $('pvCompartidoWa').checked }, 330000);
+      mensajeWa(r.guardados + ' contactos comerciales activos.');
+    } catch (err) { mensajeWa(err.message); }
+    finally { $('pvGuardarWa').disabled = false; $('pvArchivoWa').disabled = false; }
+  };
+  $('pvReporteZonas').onclick = () => {
+    if (!registros.length) return mensaje('Selecciona el Excel del maestro para descargar su distribución.');
+    const grupos = new Map(), asesores = new Map(), zonas = new Map(), dias = new Map();
+    const conWhatsapp = new Set(contactosActivos().map(c => c.asesor));
+    for (const r of registros) {
+      const zona = norma(r.zona), asesor = norma(r.asesor), dia = r.diaVisita || 'Sin asignar';
+      const clave = JSON.stringify([zona, asesor]);
+      if (!grupos.has(clave)) grupos.set(clave, { zona, asesor, clientes: 0, habilitados: 0 });
+      const g = grupos.get(clave);
+      g.clientes++;
+      if (r.codigo && r.codigo !== '0') g.habilitados++;
+      for (const [mapa, valor] of [[asesores,asesor],[zonas,zona],[dias,dia]]) mapa.set(valor,(mapa.get(valor) || 0)+1);
+    }
+    const wb = XLSX.utils.book_new();
+    function hoja(nombre, cab, filas) {
+      const ws = XLSX.utils.aoa_to_sheet([cab,...filas]);
+      ws['!cols'] = cab.map((s,i) => ({wch: Math.min(64,Math.max(s.length,...filas.map(f => String(f[i]).length))+2)}));
+      ws['!autofilter'] = { ref: ws['!ref'] };
+      XLSX.utils.book_append_sheet(wb,ws,nombre);
+    }
+    function resumen(nombre, etiqueta, mapa) {
+      const filas = Array.from(mapa).sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0]));
+      hoja(nombre,[etiqueta,'Perfiles','Porcentaje del maestro'],filas.map(([k,n]) => [k,n,+(100*n/registros.length).toFixed(2)]));
+    }
+    resumen('Asesores','Asesor actual',asesores); resumen('Zonas','Zona',zonas); resumen('Visitas','Día de visita',dias);
+    hoja('Zona y asesor',['Zona','Asesor','Perfiles','Habilitados','Porcentaje de su zona','WhatsApp en Excel'],
+      Array.from(grupos.values()).sort((a,b) => a.zona.localeCompare(b.zona) || b.clientes-a.clientes).map(g =>
+        [g.zona,g.asesor,g.clientes,g.habilitados,+(100*g.clientes/zonas.get(g.zona)).toFixed(2),contactos.length ? (conWhatsapp.has(g.asesor) ? 'Sí' : 'Pendiente') : 'Sin directorio cargado']));
+    XLSX.writeFile(wb,'distribucion-clientes.xlsx');
+  };
   $('pvImportar').addEventListener('click', async () => {
     if (!registros.length || !token()) {
       mensaje('Introduce el acceso privado de administración.');
