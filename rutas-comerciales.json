@@ -17,1039 +17,1090 @@
   },
   "zonas": {
     "23 DE ENERO": {
-      "asesores": [],
-      "alternativa": true
+      "asesores": []
     },
     "ALTAMIRA": {
       "asesores": [
-        "LISBETH FERRER"
-      ],
-      "alternativa": false
+        "ENLLYS NAVARRO",
+        "JEFFERSON PRIETO",
+        "LISBETH FERRER",
+        "LUIS FRIAS",
+        "MANUEL MONTILLA",
+        "MARY SUAREZ",
+        "ZULEXIS MENDOZA"
+      ]
     },
     "ANDRES BELLO": {
       "asesores": [
-        "KEIBER BETANCOURT"
-      ],
-      "alternativa": false
+        "KEIBER BETANCOURT",
+        "LISBETH FERRER",
+        "LUIS FRIAS",
+        "MARY SUAREZ"
+      ]
     },
     "AV LIBERTADOR": {
       "asesores": [
-        "LISBETH FERRER"
-      ],
-      "alternativa": false
+        "LISBETH FERRER",
+        "MARY SUAREZ"
+      ]
     },
     "AV. PANTEON": {
       "asesores": [
         "LISBETH FERRER"
-      ],
-      "alternativa": false
+      ]
     },
     "BALOA": {
       "asesores": [
-        "MAYLIN GUTIERREZ"
-      ],
-      "alternativa": false
+        "MAYLIN GUTIERREZ",
+        "SUGEI VEGA"
+      ]
     },
     "BARRIO MACA": {
       "asesores": [
+        "SUGEI VEGA",
         "ZULEXIS MENDOZA"
-      ],
-      "alternativa": false
+      ]
     },
     "BARRIO UNION": {
       "asesores": [
-        "MAYLIN GUTIERREZ"
-      ],
-      "alternativa": false
+        "KEIBER BETANCOURT",
+        "MAYLIN GUTIERREZ",
+        "SUGEI VEGA"
+      ]
     },
     "BARUTA PUEBLO": {
       "asesores": [
-        "DEYBER ALCANTARA"
-      ],
-      "alternativa": false
+        "DEYBER ALCANTARA",
+        "LISBETH FERRER",
+        "YEISON UMBRIA"
+      ]
     },
     "BELLA VISTA": {
-      "asesores": [],
-      "alternativa": true
+      "asesores": [
+        "MARY SUAREZ"
+      ]
     },
     "BELLAS ARTES": {
-      "asesores": [],
-      "alternativa": true
+      "asesores": []
     },
     "BELLO CAMPO": {
       "asesores": [
-        "MANUEL MONTILLA"
-      ],
-      "alternativa": false
+        "ENLLYS NAVARRO",
+        "LISBETH FERRER",
+        "MANUEL MONTILLA",
+        "ZULEXIS MENDOZA"
+      ]
     },
     "BELLO MONTE - ESTE": {
       "asesores": [
-        "LUIS FRIAS"
-      ],
-      "alternativa": false
+        "ENLLYS NAVARRO",
+        "LISBETH FERRER",
+        "LUIS FRIAS",
+        "MARY SUAREZ"
+      ]
     },
     "BELLO MONTE - OESTE": {
-      "asesores": [],
-      "alternativa": true
+      "asesores": []
     },
     "BOLEITA": {
       "asesores": [
-        "MANUEL MONTILLA"
-      ],
-      "alternativa": false
+        "KEIBER BETANCOURT",
+        "LISBETH FERRER",
+        "MANUEL MONTILLA",
+        "ZULEXIS MENDOZA"
+      ]
     },
     "BOLEITA NORTE": {
       "asesores": [
-        "JEINNY NIETO"
-      ],
-      "alternativa": false
+        "JEINNY NIETO",
+        "LISBETH FERRER",
+        "MARY SUAREZ",
+        "YEISON UMBRIA",
+        "ZULEXIS MENDOZA"
+      ]
     },
     "BUENA VISTA - LEBRUM": {
       "asesores": [
-        "JEINNY NIETO"
-      ],
-      "alternativa": false
+        "JEINNY NIETO",
+        "MAYLIN GUTIERREZ",
+        "SUGEI VEGA",
+        "YEISON UMBRIA"
+      ]
     },
     "C.V GUARENAS TRAMO 1": {
       "asesores": [
         "ALEXANDER BORGES"
-      ],
-      "alternativa": false
+      ]
     },
     "C.V GUARENAS TRAMO 2": {
       "asesores": [
-        "ALEXANDER BORGES"
-      ],
-      "alternativa": false
+        "ALEXANDER BORGES",
+        "MARY SUAREZ"
+      ]
     },
     "CAMPO RICO - LEBRUM": {
       "asesores": [
-        "JEINNY NIETO"
-      ],
-      "alternativa": false
+        "JEINNY NIETO",
+        "YEISON UMBRIA"
+      ]
     },
     "CAPITOLIO": {
       "asesores": [
-        "LISBETH FERRER"
-      ],
-      "alternativa": false
+        "LISBETH FERRER",
+        "SUGEI VEGA",
+        "YEISON UMBRIA"
+      ]
     },
     "CARICUAO": {
       "asesores": [
         "ALEXANDER BORGES",
-        "LISBETH FERRER"
-      ],
-      "alternativa": false
+        "LISBETH FERRER",
+        "MARY SUAREZ"
+      ]
     },
     "CARPINTERO - EL TANQUE": {
       "asesores": [
+        "MARY SUAREZ",
+        "SUGEI VEGA",
         "ZULEXIS MENDOZA"
-      ],
-      "alternativa": true
+      ]
     },
     "CARPINTERO - VALLE ALTO": {
       "asesores": [
+        "SUGEI VEGA",
         "ZULEXIS MENDOZA"
-      ],
-      "alternativa": true
+      ]
     },
     "CASARAPA": {
-      "asesores": [],
-      "alternativa": true
+      "asesores": []
     },
     "CATIA": {
       "asesores": [
-        "LISBETH FERRER"
-      ],
-      "alternativa": true
+        "LISBETH FERRER",
+        "MAYLIN GUTIERREZ",
+        "YEISON UMBRIA",
+        "ZULEXIS MENDOZA"
+      ]
     },
     "CAUCAGUITA": {
       "asesores": [
         "ALEXANDER BORGES"
-      ],
-      "alternativa": false
+      ]
     },
     "CEMENTERIO": {
-      "asesores": [],
-      "alternativa": true
+      "asesores": []
     },
     "CHACAITO": {
       "asesores": [
         "ENLLYS NAVARRO"
-      ],
-      "alternativa": false
+      ]
     },
     "CHACAITO - EL ROSAL": {
       "asesores": [
-        "ENLLYS NAVARRO"
-      ],
-      "alternativa": false
+        "ENLLYS NAVARRO",
+        "LISBETH FERRER",
+        "MANUEL MONTILLA",
+        "MARY SUAREZ",
+        "ZULEXIS MENDOZA"
+      ]
     },
     "CHACAITO-EL BOSQUE": {
       "asesores": [
-        "ENLLYS NAVARRO"
-      ],
-      "alternativa": false
+        "ENLLYS NAVARRO",
+        "LISBETH FERRER",
+        "MARY SUAREZ"
+      ]
     },
     "CHACAO": {
       "asesores": [
-        "MANUEL MONTILLA"
-      ],
-      "alternativa": false
+        "ENLLYS NAVARRO",
+        "LISBETH FERRER",
+        "MANUEL MONTILLA",
+        "MARY SUAREZ",
+        "YEISON UMBRIA",
+        "ZULEXIS MENDOZA"
+      ]
     },
     "CHACAO - BUCARAL": {
       "asesores": [
         "ENLLYS NAVARRO"
-      ],
-      "alternativa": false
+      ]
     },
     "CHACAO - MERCADO": {
       "asesores": [
-        "MANUEL MONTILLA"
-      ],
-      "alternativa": false
+        "LISBETH FERRER",
+        "MANUEL MONTILLA",
+        "ZULEXIS MENDOZA"
+      ]
     },
     "CHACAO-SAMBIL": {
       "asesores": [
+        "LISBETH FERRER",
+        "MANUEL MONTILLA",
+        "MARY SUAREZ",
         "ZULEXIS MENDOZA"
-      ],
-      "alternativa": false
+      ]
     },
     "CHUAO-CCCT": {
       "asesores": [
-        "LISBETH FERRER"
-      ],
-      "alternativa": true
+        "LISBETH FERRER",
+        "MARY SUAREZ"
+      ]
     },
     "CONCRESA": {
       "asesores": [
+        "DEYBER ALCANTARA",
+        "LISBETH FERRER",
         "LUIS FRIAS"
-      ],
-      "alternativa": false
+      ]
     },
     "CUMBRES": {
       "asesores": [
         "LISBETH FERRER"
-      ],
-      "alternativa": false
+      ]
     },
     "DOS CAMINOS - MONTECRISTO": {
       "asesores": [
+        "JEINNY NIETO",
+        "LISBETH FERRER",
         "ZULEXIS MENDOZA"
-      ],
-      "alternativa": false
+      ]
     },
     "EL CAFETAL": {
       "asesores": [
-        "LISBETH FERRER"
-      ],
-      "alternativa": true
+        "LISBETH FERRER",
+        "MARY SUAREZ"
+      ]
     },
     "EL CAFETAL - CAURIMARE": {
       "asesores": [
         "LISBETH FERRER",
-        "LUIS FRIAS"
-      ],
-      "alternativa": true
+        "LUIS FRIAS",
+        "MARY SUAREZ"
+      ]
     },
     "EL CAFETAL - CERRO VERDE": {
       "asesores": [
-        "LISBETH FERRER"
-      ],
-      "alternativa": true
+        "LISBETH FERRER",
+        "LUIS FRIAS",
+        "MARY SUAREZ"
+      ]
     },
     "EL CAFETAL - LA GUAIRITA": {
-      "asesores": [],
-      "alternativa": true
+      "asesores": [
+        "MARY SUAREZ"
+      ]
     },
     "EL CAFETAL - SAN LUIS": {
       "asesores": [
-        "LISBETH FERRER"
-      ],
-      "alternativa": false
+        "LISBETH FERRER",
+        "MARY SUAREZ"
+      ]
     },
     "EL CAFETAL - SANTA ANA": {
-      "asesores": [],
-      "alternativa": true
+      "asesores": [
+        "MARY SUAREZ"
+      ]
     },
     "EL CAFETAL - SANTA MARTA": {
       "asesores": [
         "LISBETH FERRER"
-      ],
-      "alternativa": false
+      ]
     },
     "EL CAFETAL - SANTA PAULA": {
       "asesores": [
-        "LISBETH FERRER"
-      ],
-      "alternativa": true
+        "LISBETH FERRER",
+        "MARY SUAREZ"
+      ]
     },
     "EL CAMPITO": {
       "asesores": [
         "ZULEXIS MENDOZA"
-      ],
-      "alternativa": false
+      ]
     },
     "EL HATILLO": {
       "asesores": [
-        "LUIS FRIAS"
-      ],
-      "alternativa": false
+        "LISBETH FERRER",
+        "LUIS FRIAS",
+        "MARY SUAREZ"
+      ]
     },
     "EL JUNQUITO": {
-      "asesores": [],
-      "alternativa": true
+      "asesores": [
+        "LILIANA ROMERO"
+      ]
     },
     "EL LLANITO": {
       "asesores": [
-        "MAYLIN GUTIERREZ"
-      ],
-      "alternativa": false
+        "KEIBER BETANCOURT",
+        "MARY SUAREZ",
+        "MAYLIN GUTIERREZ",
+        "YEISON UMBRIA"
+      ]
     },
     "EL PARAISO": {
-      "asesores": [],
-      "alternativa": true
+      "asesores": [
+        "YEISON UMBRIA"
+      ]
     },
     "EL SILENCIO": {
       "asesores": [
         "ZULEXIS MENDOZA"
-      ],
-      "alternativa": false
+      ]
     },
     "FECHAS PATRIAS": {
       "asesores": [
+        "MARY SUAREZ",
+        "SUGEI VEGA",
         "ZULEXIS MENDOZA"
-      ],
-      "alternativa": true
+      ]
     },
     "FUERTE TIUNA": {
       "asesores": [
         "LISBETH FERRER"
-      ],
-      "alternativa": false
+      ]
     },
     "FUERZAS ARMADAS": {
-      "asesores": [],
-      "alternativa": true
+      "asesores": [
+        "MARY SUAREZ"
+      ]
     },
     "GATO NEGRO": {
       "asesores": [
         "LISBETH FERRER"
-      ],
-      "alternativa": false
+      ]
     },
     "GUAICOCO": {
       "asesores": [
-        "KEIBER BETANCOURT"
-      ],
-      "alternativa": false
+        "KEIBER BETANCOURT",
+        "YEISON UMBRIA"
+      ]
     },
     "GUARENAS": {
-      "asesores": [],
-      "alternativa": true
+      "asesores": [
+        "LILIANA ROMERO"
+      ]
     },
     "GUATIRE": {
-      "asesores": [],
-      "alternativa": true
+      "asesores": []
     },
     "HATILLO - EL CALVARIO": {
       "asesores": [
         "LUIS FRIAS"
-      ],
-      "alternativa": false
+      ]
     },
     "HATILLO - LA UNION": {
       "asesores": [
+        "LISBETH FERRER",
         "LUIS FRIAS"
-      ],
-      "alternativa": false
+      ]
     },
     "HATILLO - LAGUNITA": {
       "asesores": [
+        "LISBETH FERRER",
         "LUIS FRIAS"
-      ],
-      "alternativa": false
+      ]
     },
     "HOYO DE LA PUERTA": {
       "asesores": [
         "DEYBER ALCANTARA"
-      ],
-      "alternativa": false
+      ]
     },
     "JOSE FELIX RIVAS ZONA 1": {
       "asesores": [
         "BETZI SANCHEZ"
-      ],
-      "alternativa": false
+      ]
     },
     "JOSE FELIX RIVAS ZONA 10": {
       "asesores": [
         "BETZI SANCHEZ"
-      ],
-      "alternativa": false
+      ]
     },
     "JOSE FELIX RIVAS ZONA 2": {
       "asesores": [
         "BETZI SANCHEZ"
-      ],
-      "alternativa": false
+      ]
     },
     "JOSE FELIX RIVAS ZONA 3": {
       "asesores": [
         "BETZI SANCHEZ"
-      ],
-      "alternativa": false
+      ]
     },
     "JOSE FELIX RIVAS ZONA 4": {
       "asesores": [
         "BETZI SANCHEZ"
-      ],
-      "alternativa": false
+      ]
     },
     "JOSE FELIX RIVAS ZONA 5": {
       "asesores": [
-        "BETZI SANCHEZ"
-      ],
-      "alternativa": false
+        "BETZI SANCHEZ",
+        "JEINNY NIETO"
+      ]
     },
     "JOSE FELIX RIVAS ZONA 6": {
       "asesores": [
         "BETZI SANCHEZ"
-      ],
-      "alternativa": false
+      ]
     },
     "JOSE FELIX RIVAS ZONA 7": {
       "asesores": [
         "BETZI SANCHEZ"
-      ],
-      "alternativa": false
+      ]
     },
     "JOSE FELIX RIVAS ZONA 8": {
       "asesores": [
         "BETZI SANCHEZ"
-      ],
-      "alternativa": false
+      ]
     },
     "JOSE FELIX RIVAS ZONA 9": {
       "asesores": [
         "BETZI SANCHEZ"
-      ],
-      "alternativa": false
+      ]
     },
     "JULIAN BLANCO": {
       "asesores": [
-        "JEINNY NIETO"
-      ],
-      "alternativa": false
+        "JEINNY NIETO",
+        "LILIANA ROMERO",
+        "ZULEXIS MENDOZA"
+      ]
     },
     "LA ALCABALA": {
       "asesores": [
-        "BETZI SANCHEZ"
-      ],
-      "alternativa": false
+        "ALEXANDER BORGES",
+        "BETZI SANCHEZ",
+        "ZULEXIS MENDOZA"
+      ]
     },
     "LA BOMBILLA - 24 DE MARZO": {
       "asesores": [
-        "BETZI SANCHEZ"
-      ],
-      "alternativa": false
+        "BETZI SANCHEZ",
+        "JEINNY NIETO"
+      ]
     },
     "LA BOYERA": {
       "asesores": [
         "LUIS FRIAS"
-      ],
-      "alternativa": false
+      ]
     },
     "LA CALIFORNIA - EL MARQUES": {
       "asesores": [
-        "MANUEL MONTILLA"
-      ],
-      "alternativa": false
+        "ENLLYS NAVARRO",
+        "JEFFERSON PRIETO",
+        "KEIBER BETANCOURT",
+        "LISBETH FERRER",
+        "MANUEL MONTILLA",
+        "YEISON UMBRIA",
+        "ZULEXIS MENDOZA"
+      ]
     },
     "LA CALIFORNIA SUR": {
       "asesores": [
+        "LISBETH FERRER",
         "MANUEL MONTILLA"
-      ],
-      "alternativa": false
+      ]
     },
     "LA CAMPINA": {
       "asesores": [
-        "KEIBER BETANCOURT"
-      ],
-      "alternativa": false
+        "KEIBER BETANCOURT",
+        "LISBETH FERRER"
+      ]
     },
     "LA CANDELARIA": {
       "asesores": [
-        "LISBETH FERRER"
-      ],
-      "alternativa": true
+        "KEIBER BETANCOURT",
+        "LISBETH FERRER",
+        "LUIS FRIAS",
+        "MANUEL MONTILLA",
+        "MARY SUAREZ",
+        "YEISON UMBRIA"
+      ]
     },
     "LA CARLOTA": {
       "asesores": [
+        "LISBETH FERRER",
         "ZULEXIS MENDOZA"
-      ],
-      "alternativa": false
+      ]
     },
     "LA CASTELLANA": {
       "asesores": [
-        "LISBETH FERRER"
-      ],
-      "alternativa": false
+        "KEIBER BETANCOURT",
+        "LISBETH FERRER",
+        "MANUEL MONTILLA",
+        "MARY SUAREZ",
+        "YEISON UMBRIA",
+        "ZULEXIS MENDOZA"
+      ]
     },
     "LA DOLORITA - CHORRITO": {
       "asesores": [
         "JEFFERSON PRIETO"
-      ],
-      "alternativa": false
+      ]
     },
     "LA DOLORITA - EL CHORRITO": {
       "asesores": [
         "JEFFERSON PRIETO"
-      ],
-      "alternativa": false
+      ]
     },
     "LA DOLORITA - IBIS": {
       "asesores": [
-        "JEFFERSON PRIETO"
-      ],
-      "alternativa": false
+        "JEFFERSON PRIETO",
+        "LILIANA ROMERO"
+      ]
     },
     "LA DOLORITA - JUAN XXIII": {
       "asesores": [
         "JEFFERSON PRIETO"
-      ],
-      "alternativa": false
+      ]
     },
     "LA DOLORITA - LIRA": {
       "asesores": [
-        "JEFFERSON PRIETO"
-      ],
-      "alternativa": false
+        "JEFFERSON PRIETO",
+        "LILIANA ROMERO"
+      ]
     },
     "LA FLORIDA": {
       "asesores": [
-        "KEIBER BETANCOURT"
-      ],
-      "alternativa": false
+        "KEIBER BETANCOURT",
+        "LISBETH FERRER",
+        "MARY SUAREZ",
+        "YEISON UMBRIA"
+      ]
     },
     "LA GUAIRA": {
       "asesores": [
+        "LILIANA ROMERO",
         "LISBETH FERRER"
-      ],
-      "alternativa": true
+      ]
     },
     "LA LAGUNITA": {
       "asesores": [
+        "LILIANA ROMERO",
         "RICARDO GONZALEZ"
-      ],
-      "alternativa": false
+      ]
     },
     "LA LIMONERA": {
       "asesores": [
         "DEYBER ALCANTARA"
-      ],
-      "alternativa": false
+      ]
     },
     "LA LINEA": {
       "asesores": [
         "MAYLIN GUTIERREZ"
-      ],
-      "alternativa": false
+      ]
     },
     "LA PASTORA": {
       "asesores": [
         "LUIS FRIAS"
-      ],
-      "alternativa": true
+      ]
     },
     "LA RINCONADA-MARIPOSA": {
       "asesores": [
         "LISBETH FERRER"
-      ],
-      "alternativa": false
+      ]
     },
     "LA TAHONA": {
       "asesores": [
         "LISBETH FERRER"
-      ],
-      "alternativa": true
+      ]
     },
     "LA TRINIDAD": {
       "asesores": [
-        "DEYBER ALCANTARA"
-      ],
-      "alternativa": false
+        "DEYBER ALCANTARA",
+        "LISBETH FERRER",
+        "MARY SUAREZ"
+      ]
     },
     "LA URBINA": {
       "asesores": [
+        "LILIANA ROMERO",
+        "LISBETH FERRER",
+        "SUGEI VEGA",
+        "YEISON UMBRIA",
         "ZULEXIS MENDOZA"
-      ],
-      "alternativa": false
+      ]
     },
     "LA VEGA": {
-      "asesores": [],
-      "alternativa": true
+      "asesores": [
+        "MARY SUAREZ"
+      ]
     },
     "LA YAGUARA": {
       "asesores": [
         "MAYLIN GUTIERREZ"
-      ],
-      "alternativa": false
+      ]
     },
     "LAS ACACIAS": {
-      "asesores": [],
-      "alternativa": true
+      "asesores": [
+        "MARY SUAREZ"
+      ]
     },
     "LAS ADJUNTAS": {
-      "asesores": [],
-      "alternativa": true
+      "asesores": [
+        "MARY SUAREZ"
+      ]
     },
     "LAS MERCEDES": {
       "asesores": [
-        "LISBETH FERRER"
-      ],
-      "alternativa": true
+        "ENLLYS NAVARRO",
+        "LISBETH FERRER",
+        "MARY SUAREZ"
+      ]
     },
     "LAS PALMAS": {
       "asesores": [
-        "ENLLYS NAVARRO"
-      ],
-      "alternativa": false
+        "ENLLYS NAVARRO",
+        "LISBETH FERRER",
+        "LUIS FRIAS"
+      ]
     },
     "LEBRUM": {
       "asesores": [
-        "MAYLIN GUTIERREZ"
-      ],
-      "alternativa": false
+        "LISBETH FERRER",
+        "MAYLIN GUTIERREZ",
+        "YEISON UMBRIA"
+      ]
     },
     "LOS CAOBOS": {
       "asesores": [
-        "ENLLYS NAVARRO"
-      ],
-      "alternativa": false
+        "ENLLYS NAVARRO",
+        "MARY SUAREZ"
+      ]
     },
     "LOS CHAGUARAMOS": {
       "asesores": [
-        "LISBETH FERRER"
-      ],
-      "alternativa": true
+        "LISBETH FERRER",
+        "MARY SUAREZ"
+      ]
     },
     "LOS GUAYABITOS": {
       "asesores": [
         "DEYBER ALCANTARA"
-      ],
-      "alternativa": false
+      ]
     },
     "LOS NARANJOS": {
       "asesores": [
         "LUIS FRIAS"
-      ],
-      "alternativa": false
+      ]
     },
     "LOS PALOS GRANDES": {
       "asesores": [
-        "LISBETH FERRER"
-      ],
-      "alternativa": false
+        "KEIBER BETANCOURT",
+        "LISBETH FERRER",
+        "MANUEL MONTILLA",
+        "MARY SUAREZ",
+        "ZULEXIS MENDOZA"
+      ]
     },
     "LOS PICAPIEDRAS": {
       "asesores": [
         "DEYBER ALCANTARA"
-      ],
-      "alternativa": false
+      ]
     },
     "LOS PROCERES": {
       "asesores": [
         "LUIS FRIAS"
-      ],
-      "alternativa": false
+      ]
     },
     "LOS RUICES - CORTIJOS": {
       "asesores": [
-        "MANUEL MONTILLA"
-      ],
-      "alternativa": false
+        "ENLLYS NAVARRO",
+        "MANUEL MONTILLA",
+        "YEISON UMBRIA",
+        "ZULEXIS MENDOZA"
+      ]
     },
     "LOS SAMANES": {
       "asesores": [
-        "LUIS FRIAS"
-      ],
-      "alternativa": true
+        "LUIS FRIAS",
+        "MARY SUAREZ"
+      ]
     },
     "LOS SIMBOLOS": {
       "asesores": [
         "LISBETH FERRER"
-      ],
-      "alternativa": false
+      ]
     },
     "LOS TEQUES": {
-      "asesores": [],
-      "alternativa": true
+      "asesores": [
+        "MARY SUAREZ"
+      ]
     },
     "MACARACUAY": {
       "asesores": [
         "MANUEL MONTILLA"
-      ],
-      "alternativa": false
+      ]
     },
     "MANZANARES": {
       "asesores": [
         "LISBETH FERRER"
-      ],
-      "alternativa": false
+      ]
     },
     "MARICHE-CIUDAD MARICHE": {
       "asesores": [
         "RICARDO GONZALEZ"
-      ],
-      "alternativa": false
+      ]
     },
     "MARICHE-LIMONCITO": {
       "asesores": [
-        "JEFFERSON PRIETO"
-      ],
-      "alternativa": false
+        "JEFFERSON PRIETO",
+        "YEISON UMBRIA"
+      ]
     },
     "MARICHE-METRO CABLE": {
       "asesores": [
-        "JEFFERSON PRIETO"
-      ],
-      "alternativa": false
+        "JEFFERSON PRIETO",
+        "LILIANA ROMERO",
+        "MARY SUAREZ",
+        "YEISON UMBRIA",
+        "ZULEXIS MENDOZA"
+      ]
     },
     "MARICHE-POLIDEPORTIVO": {
       "asesores": [
-        "JEFFERSON PRIETO"
-      ],
-      "alternativa": false
+        "JEFFERSON PRIETO",
+        "MARY SUAREZ"
+      ]
     },
     "MARICHE-TERRAZAS GUAICOCO": {
       "asesores": [
         "JEFFERSON PRIETO"
-      ],
-      "alternativa": false
+      ]
     },
     "MARICHE-VALLE FRESCO": {
       "asesores": [
+        "LILIANA ROMERO",
+        "MARY SUAREZ",
         "RICARDO GONZALEZ"
-      ],
-      "alternativa": false
+      ]
     },
     "MARIPEREZ": {
       "asesores": [
         "ENLLYS NAVARRO",
         "LISBETH FERRER"
-      ],
-      "alternativa": true
+      ]
     },
     "MESUCA - MERCADO": {
       "asesores": [
         "KEIBER BETANCOURT"
-      ],
-      "alternativa": false
+      ]
     },
     "MINAS DE BARUTA": {
       "asesores": [
-        "LUIS FRIAS"
-      ],
-      "alternativa": false
+        "LUIS FRIAS",
+        "YEISON UMBRIA"
+      ]
     },
     "MIRADOR": {
       "asesores": [
-        "MAYLIN GUTIERREZ"
-      ],
-      "alternativa": false
+        "MAYLIN GUTIERREZ",
+        "ZULEXIS MENDOZA"
+      ]
     },
     "MONTERREY": {
       "asesores": [
-        "DEYBER ALCANTARA"
-      ],
-      "alternativa": false
+        "DEYBER ALCANTARA",
+        "LISBETH FERRER"
+      ]
     },
     "NAZARENO": {
       "asesores": [
+        "SUGEI VEGA",
         "ZULEXIS MENDOZA"
-      ],
-      "alternativa": false
+      ]
     },
     "NUEVO CIRCO": {
-      "asesores": [],
-      "alternativa": true
+      "asesores": []
     },
     "OCUMARE": {
-      "asesores": [],
-      "alternativa": true
+      "asesores": []
     },
     "OJO DE AGUA": {
       "asesores": [
         "DEYBER ALCANTARA"
-      ],
-      "alternativa": false
+      ]
     },
     "ORIPOTO - EL GAVILAN": {
       "asesores": [
         "DEYBER ALCANTARA"
-      ],
-      "alternativa": false
+      ]
     },
     "PALO VERDE": {
       "asesores": [
-        "KEIBER BETANCOURT"
-      ],
-      "alternativa": false
+        "BETZI SANCHEZ",
+        "KEIBER BETANCOURT",
+        "SUGEI VEGA",
+        "YEISON UMBRIA"
+      ]
     },
     "PARQUE CAIZA": {
       "asesores": [
-        "ALEXANDER BORGES"
-      ],
-      "alternativa": false
+        "ALEXANDER BORGES",
+        "MARY SUAREZ"
+      ]
     },
     "PARQUE CENTRAL": {
-      "asesores": [],
-      "alternativa": true
+      "asesores": [
+        "YEISON UMBRIA"
+      ]
     },
     "PARQUE MIRANDA": {
       "asesores": [
+        "KEIBER BETANCOURT",
+        "LISBETH FERRER",
+        "MANUEL MONTILLA",
         "ZULEXIS MENDOZA"
-      ],
-      "alternativa": false
+      ]
     },
     "PARRILLA - BARRIO BOLIVAR": {
       "asesores": [
-        "JEINNY NIETO"
-      ],
-      "alternativa": false
+        "BETZI SANCHEZ",
+        "JEINNY NIETO",
+        "SUGEI VEGA"
+      ]
     },
     "PEDREGAL": {
       "asesores": [
         "ENLLYS NAVARRO"
-      ],
-      "alternativa": false
+      ]
     },
     "PETARE - ZONA COLONIAL": {
       "asesores": [
-        "MAYLIN GUTIERREZ"
-      ],
-      "alternativa": false
+        "MAYLIN GUTIERREZ",
+        "SUGEI VEGA",
+        "YEISON UMBRIA",
+        "ZULEXIS MENDOZA"
+      ]
     },
     "PETARE-MERCADITO": {
       "asesores": [
-        "MAYLIN GUTIERREZ"
-      ],
-      "alternativa": false
+        "MAYLIN GUTIERREZ",
+        "SUGEI VEGA",
+        "YEISON UMBRIA"
+      ]
     },
     "PETARE-SIPECO": {
       "asesores": [
-        "MAYLIN GUTIERREZ"
-      ],
-      "alternativa": true
+        "LILIANA ROMERO",
+        "MAYLIN GUTIERREZ",
+        "SUGEI VEGA",
+        "YEISON UMBRIA"
+      ]
     },
     "PETARE-TERMINAL LA URBINA": {
       "asesores": [
+        "ENLLYS NAVARRO",
+        "SUGEI VEGA",
         "ZULEXIS MENDOZA"
-      ],
-      "alternativa": true
+      ]
     },
     "PLAZA VENEZUELA": {
       "asesores": [
-        "ENLLYS NAVARRO"
-      ],
-      "alternativa": false
+        "ENLLYS NAVARRO",
+        "LISBETH FERRER",
+        "LUIS FRIAS",
+        "ZULEXIS MENDOZA"
+      ]
     },
     "PRADOS DEL ESTE": {
       "asesores": [
-        "LISBETH FERRER"
-      ],
-      "alternativa": false
+        "LISBETH FERRER",
+        "LUIS FRIAS",
+        "MARY SUAREZ"
+      ]
     },
     "QUINTA CRESPO": {
-      "asesores": [],
-      "alternativa": true
+      "asesores": [
+        "YEISON UMBRIA"
+      ]
     },
     "SABANA GRANDE": {
       "asesores": [
-        "ENLLYS NAVARRO"
-      ],
-      "alternativa": false
+        "ALEXANDER BORGES",
+        "ENLLYS NAVARRO",
+        "LISBETH FERRER",
+        "MARY SUAREZ",
+        "ZULEXIS MENDOZA"
+      ]
     },
     "SAN AGUSTIN DEL SUR": {
-      "asesores": [],
-      "alternativa": true
+      "asesores": []
     },
     "SAN BERNARDINO": {
       "asesores": [
-        "LISBETH FERRER"
-      ],
-      "alternativa": false
+        "JEINNY NIETO",
+        "LISBETH FERRER",
+        "MARY SUAREZ"
+      ]
     },
     "SAN BLAS": {
       "asesores": [
+        "MARY SUAREZ",
         "ZULEXIS MENDOZA"
-      ],
-      "alternativa": false
+      ]
     },
     "SAN BLAS - EL CAMPITO": {
       "asesores": [
         "ZULEXIS MENDOZA"
-      ],
-      "alternativa": false
+      ]
     },
     "SAN BLAS - LA MACHACA": {
       "asesores": [
         "ZULEXIS MENDOZA"
-      ],
-      "alternativa": false
+      ]
     },
     "SAN BLAS - LA SUIZA": {
       "asesores": [
         "ZULEXIS MENDOZA"
-      ],
-      "alternativa": false
+      ]
     },
     "SAN BLAS - PAJARERA": {
       "asesores": [
         "ZULEXIS MENDOZA"
-      ],
-      "alternativa": false
+      ]
     },
     "SAN IGNACIO - CAMPO ALEGRE": {
       "asesores": [
         "ENLLYS NAVARRO"
-      ],
-      "alternativa": false
+      ]
     },
     "SAN IGNACIO-CAMPO ALEGRE": {
       "asesores": [
-        "MANUEL MONTILLA"
-      ],
-      "alternativa": false
+        "ENLLYS NAVARRO",
+        "LISBETH FERRER",
+        "MANUEL MONTILLA",
+        "YEISON UMBRIA",
+        "ZULEXIS MENDOZA"
+      ]
     },
     "SAN ISIDRO": {
       "asesores": [
         "RICARDO GONZALEZ"
-      ],
-      "alternativa": false
+      ]
     },
     "SAN JOSE": {
       "asesores": [
         "BETZI SANCHEZ"
-      ],
-      "alternativa": false
+      ]
     },
     "SAN MARTIN - VISTA ALEGRE": {
       "asesores": [
+        "MARY SUAREZ",
         "ZULEXIS MENDOZA"
-      ],
-      "alternativa": true
+      ]
     },
     "SAN ROMAN": {
       "asesores": [
         "LISBETH FERRER"
-      ],
-      "alternativa": false
+      ]
     },
     "SANTA CRUZ DEL ESTE": {
       "asesores": [
+        "DEYBER ALCANTARA",
         "LUIS FRIAS"
-      ],
-      "alternativa": false
+      ]
     },
     "SANTA EDUVIGIS": {
       "asesores": [
-        "MANUEL MONTILLA"
-      ],
-      "alternativa": false
+        "LISBETH FERRER",
+        "MANUEL MONTILLA",
+        "MARY SUAREZ",
+        "ZULEXIS MENDOZA"
+      ]
     },
     "SANTA FE": {
       "asesores": [
         "LUIS FRIAS"
-      ],
-      "alternativa": false
+      ]
     },
     "SANTA INES": {
       "asesores": [
-        "LUIS FRIAS"
-      ],
-      "alternativa": false
+        "LUIS FRIAS",
+        "YEISON UMBRIA"
+      ]
     },
     "SANTA MARIA": {
       "asesores": [
         "JEINNY NIETO"
-      ],
-      "alternativa": false
+      ]
     },
     "SANTA MONICA": {
       "asesores": [
-        "LISBETH FERRER"
-      ],
-      "alternativa": true
+        "LISBETH FERRER",
+        "MARY SUAREZ",
+        "YEISON UMBRIA"
+      ]
     },
     "SANTA ROSA DE LIMA": {
       "asesores": [
-        "LISBETH FERRER"
-      ],
-      "alternativa": true
+        "LISBETH FERRER",
+        "YEISON UMBRIA"
+      ]
     },
     "SEBUCAN - LOS CHORROS": {
       "asesores": [
+        "JEINNY NIETO",
+        "LISBETH FERRER",
+        "MANUEL MONTILLA",
         "ZULEXIS MENDOZA"
-      ],
-      "alternativa": false
+      ]
     },
     "SOBREANCHO TAZON": {
-      "asesores": [],
-      "alternativa": true
+      "asesores": [
+        "MARY SUAREZ"
+      ]
     },
     "TEATROS": {
-      "asesores": [],
-      "alternativa": true
+      "asesores": [
+        "SUGEI VEGA"
+      ]
     },
     "TERMINAL DE ORIENTE": {
       "asesores": [
         "ALEXANDER BORGES"
-      ],
-      "alternativa": false
+      ]
     },
     "TERRAZAS DEL AVILA": {
       "asesores": [
-        "LISBETH FERRER"
-      ],
-      "alternativa": false
+        "JEINNY NIETO",
+        "LISBETH FERRER",
+        "YEISON UMBRIA"
+      ]
     },
     "TURUMO": {
       "asesores": [
-        "ALEXANDER BORGES"
-      ],
-      "alternativa": false
+        "ALEXANDER BORGES",
+        "MARY SUAREZ"
+      ]
     },
     "URB MIRANDA": {
       "asesores": [
+        "MARY SUAREZ",
         "RICARDO GONZALEZ"
-      ],
-      "alternativa": false
+      ]
     },
     "VALENCIA": {
       "asesores": [
         "LISBETH FERRER"
-      ],
-      "alternativa": false
+      ]
     },
     "VALLE - COCHE": {
       "asesores": [
-        "LISBETH FERRER"
-      ],
-      "alternativa": true
+        "LISBETH FERRER",
+        "YEISON UMBRIA"
+      ]
     },
     "VALLE ARRIBA": {
       "asesores": [
-        "LISBETH FERRER"
-      ],
-      "alternativa": false
+        "LISBETH FERRER",
+        "MARY SUAREZ"
+      ]
     },
     "VISTA HERMOSA": {
       "asesores": [
-        "JEINNY NIETO"
-      ],
-      "alternativa": false
+        "JEINNY NIETO",
+        "LILIANA ROMERO",
+        "ZULEXIS MENDOZA"
+      ]
     }
   }
 }

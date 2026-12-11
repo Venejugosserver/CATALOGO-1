@@ -202,6 +202,7 @@
       <dt>Fecha</dt><dd>${esc(fecha(o.registrado_en))}</dd><dt>Estado</dt><dd>${esc(o.situacion)} · revisión ${o.version}</dd>
       <dt>Factura</dt><dd>${esc(o.numeroFactura || 'Pendiente')}</dd><dt>Día de visita</dt><dd>${chipDia(a.diaVisita)}</dd><dt>Cliente</dt><dd>${esc(c.nombre)}</dd><dt>Documento</dt><dd>${esc(a.documento || 'Sin vincular')}</dd><dt>Código</dt><dd>${esc(a.codigo || '—')}</dd>
       <dt>Vendedor de la factura</dt><dd>${esc(a.asesor || 'Sin vincular')}</dd><dt>Zona</dt><dd>${esc(a.zona || '—')}</dd>
+      ${VJ.textoSector(a.sector) ? `<dt>Sector</dt><dd>${esc(VJ.textoSector(a.sector))}</dd>` : ''}
       ${[
         ['Teléfono', c.telefono],
         ['Dirección', c.direccion],

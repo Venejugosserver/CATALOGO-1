@@ -37,6 +37,7 @@
       if (cab < 0) throw new Error('Faltan columnas. Se necesitan ' + columnas.join(', ') + '.');
       const cols = columnas.map((c) => tabla[cab].findIndex((v) => norma(v) === c));
       const cabeceras = tabla[cab].map(norma);
+      const ubicacion = ['MUNICIPIO', 'PARROQUIA', 'RUTA'].map(c => cabeceras.indexOf(c));
       const visita = cabeceras.includes('DIA DE VISITA') ? cabeceras.indexOf('DIA DE VISITA') : cabeceras.indexOf('VISITA');
       const vistos = new Set(),
         filas = [];
@@ -49,7 +50,8 @@
           throw new Error('Documento repetido o perfil incompleto en la fila ' + (cab + i + 2) + '.');
         vistos.add(doc);
         if (!codigo || codigo === '0') sinCodigo++;
-        filas.push({ documento: doc, codigo, nombre, zona, asesor, diaVisita: norma(r[visita]) });
+        const [municipio, parroquia, ruta] = ubicacion.map(j => String(r[j] ?? '').trim());
+        filas.push({ documento: doc, codigo, nombre, zona, asesor, diaVisita: norma(r[visita]), sector: { municipio, parroquia, ruta } });
       });
       if (!filas.length) throw new Error('La hoja está vacía.');
       if (turno !== lectura) return;

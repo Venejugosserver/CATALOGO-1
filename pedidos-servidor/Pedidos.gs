@@ -118,12 +118,22 @@ function pvIndiceClientes() {
     return fila && pvAbrir(hoja.getRange(fila.getRow(), 2).getValue(), 'cliente|' + clave);
   };
 }
-// En los maestros ya cargados solo se almacenan índices HMAC del documento completo.
+const PV_CAB_RIF_NUMERICO = 'índice RIF sin letra';
 function pvClienteSinPrefijo(rif) {
+  const hoja = pvMaestroActivo(), n = hoja.getLastRow() - 1;
+  if (hoja.getRange(1, 7).getValue() === PV_CAB_RIF_NUMERICO) {
+    const clave = pvIndice('rif-sin-letra', rif);
+    const fila = hoja.getRange(2, 7, n, 1).createTextFinder(clave).matchEntireCell(true).findNext();
+    if (!fila) return null;
+    const pos = fila.getRow();
+    if (hoja.getRange(pos, 8).getValue() === 'varios') pvFalla('Hay más de un cliente con ese número. Agrega la letra inicial de tu RIF.');
+    const [indice, perfil] = hoja.getRange(pos, 1, 1, 2).getValues()[0];
+    return pvAbrir(perfil, 'cliente|' + indice);
+  }
+  // Compatibilidad con maestros anteriores a la columna de búsqueda numérica.
   const claves = new Set(Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ', letra => pvIndice('documento', letra + rif)));
   claves.add(pvIndice('documento', rif));
-  const hoja = pvMaestroActivo();
-  const indices = hoja.getRange(2, 1, hoja.getLastRow() - 1, 1).getValues();
+  const indices = hoja.getRange(2, 1, n, 1).getValues();
   let fila = 0;
   for (let i = 0; i < indices.length; i++) {
     if (!claves.has(indices[i][0])) continue;
@@ -145,7 +155,7 @@ function pvRifDelRecibo(documento, valor) {
   return documento === rif || documento.replace(/^[A-Z]/, '') === rif;
 }
 function pvConfirmacionRif(c) {
-  return pvIndice('confirmar-asesor', JSON.stringify([c.documento, c.nombre, c.asesor]));
+  return pvIndice('confirmar-asesor', JSON.stringify([c.documento, c.nombre, c.asesor, c.zona, c.sector || null, c.diaVisita]));
 }
 function pvBuscarCliente(documento, codigo) {
   const doc = pvDoc(documento),
@@ -248,15 +258,16 @@ function pvRutaAlta(d) {
   const hoja = pvMaestroActivo(), n = Number(hoja.getRange(1, 5).getValue());
   if (!n) pvFalla('Administración debe activar el directorio de WhatsApp en Maestro de clientes.');
   const zonas = hoja.getRange(2, 5, n, 1).getValues().map(([dato]) => pvAbrir(dato, 'zona-alta'));
-  if (d.accion === 'pv.zonasAlta') return { zonas };
+  if (d.accion === 'pv.zonasAlta') return { zonas, asesoresPorZona: true };
   const zona = pvNorm(d.zona), pos = zonas.indexOf(zona);
   if (pos < 0) pvFalla('Selecciona una zona del maestro.');
   const asesores = pvAbrir(hoja.getRange(pos + 2, 6).getValue(), 'ruta|' + zona);
   const directorio = new Map(pvContactos().map(c => [c.asesor, c.telefono]));
-  const disponibles = asesores.filter(a => directorio.has(a.asesor));
-  const mayor = disponibles.length ? disponibles[0].clientes : 0;
-  return { zona, alternativa: mayor < asesores[0].clientes,
-    contactos: disponibles.filter(a => a.clientes === mayor).map(a => ({ asesor: a.asesor, telefono: directorio.get(a.asesor) })) };
+  const internos = new Set(['', 'SIN VINCULAR', 'DIRECTO OFICINA', 'RECUPERACION']);
+  const contactos = asesores.filter(a => !internos.has(pvNorm(a.asesor)))
+    .map(a => ({ asesor: a.asesor, telefono: directorio.get(a.asesor) || '' }))
+    .sort((a, b) => a.asesor.localeCompare(b.asesor, 'es'));
+  return { zona, contactos };
 }
 
 function pvImportar(filas) {
@@ -264,12 +275,18 @@ function pvImportar(filas) {
     pvFalla('El archivo debe contener entre 1 y 20.000 perfiles.');
   const vistos = new Set(), asesores = new Map();
   let sinCodigo = 0;
+  const indicesNumericos = [], posicionNumerica = new Map();
   const valores = filas.map((fila, i) => {
     const c = {
       documento: pvDoc(fila.documento),
       codigo: pvCodigo(fila.codigo),
       nombre: pvTexto(fila.nombre, 180),
       zona: pvTexto(fila.zona, 100),
+      sector: {
+        municipio: pvTexto(fila.sector && fila.sector.municipio, 100),
+        parroquia: pvTexto(fila.sector && fila.sector.parroquia, 100),
+        ruta: pvTexto(fila.sector && fila.sector.ruta, 100)
+      },
       asesor: pvTexto(fila.asesor, 100),
       diaVisita: pvNorm(pvTexto(fila.diaVisita, 80))
     };
@@ -284,6 +301,14 @@ function pvImportar(filas) {
     vistos.add(c.documento);
     asesores.set(pvNorm(c.asesor), c.asesor);
     if (!c.codigo || c.codigo === '0') sinCodigo++;
+    const numero = c.documento.replace(/^[A-Z]/, '');
+    if (posicionNumerica.has(numero)) {
+      indicesNumericos[posicionNumerica.get(numero)][1] = 'varios';
+      indicesNumericos.push(['', '']);
+    } else {
+      posicionNumerica.set(numero, i);
+      indicesNumericos.push([pvIndice('rif-sin-letra', numero), '']);
+    }
     const idx = pvIndice('documento', c.documento);
     return [idx, pvSellar(c, 'cliente|' + idx)];
   });
@@ -299,6 +324,8 @@ function pvImportar(filas) {
       hoja
         .getRange(1, 1, valores.length + 1, 2)
         .setValues([['índice documento', 'perfil cifrado'], ...valores]);
+      hoja.getRange(1, 7, indicesNumericos.length + 1, 2)
+        .setValues([[PV_CAB_RIF_NUMERICO, 'coincidencias'], ...indicesNumericos]);
       pvGuardarDirectorio(hoja, Array.from(asesores.values()).sort());
       pvGuardarZonas(hoja, pvResumenZonas(filas));
       SpreadsheetApp.flush();
@@ -1113,15 +1140,15 @@ function pvAccion(d) {
   if (['pv.zonasAlta', 'pv.contactoAlta'].includes(d.accion)) return { ok: true, ...pvRutaAlta(d) };
   if (d.accion === 'pv.perfilRif') {
     const c = pvClientePorRif(d.documento);
-    return { ok: true, perfil: { nombre: c.nombre, asesor: c.asesor, habilitado: !!c.codigo && c.codigo !== '0',
+    return { ok: true, perfil: { nombre: c.nombre, asesor: c.asesor, zona: c.zona, sector: c.sector || null, diaVisita: c.diaVisita || '', habilitado: !!c.codigo && c.codigo !== '0',
       confirmacion: pvConfirmacionRif(c) } };
   }
   if (['pv.registrar', 'pv.registrarRif'].includes(d.accion)) return { ok: true, ...pvRegistrar(d) };
   if (d.accion === 'pv.asesores') return { ok: true, asesores: pvAsesores() };
   if (d.accion === 'pv.stock') return { ok: true, ...pvConsultarStock() };
   if (d.accion === 'pv.perfil') {
-    const { nombre, documento, asesor, zona, diaVisita } = pvPerfilElegido(d);
-    return { ok: true, perfil: { nombre, documento, asesor, zona, diaVisita: diaVisita || '' } };
+    const { nombre, documento, asesor, zona, sector, diaVisita } = pvPerfilElegido(d);
+    return { ok: true, perfil: { nombre, documento, asesor, zona, sector: sector || null, diaVisita: diaVisita || '' } };
   }
   const consulta = ['pv.sesion', 'pv.listar', 'pv.analitica', 'pv.prepararControl', 'pv.guardarControl'].includes(d.accion);
   const a = pvSesion(d.token, !consulta);

@@ -946,7 +946,7 @@ dialog.consent::backdrop { background: rgba(4, 14, 60, .62); backdrop-filter: bl
 #contenidoCarrito, #pieCarrito { min-width: 0; padding: var(--margen-pedido); overflow: visible; }
 #contenidoCarrito { container-type: inline-size; }
 #pieCarrito { background: white; }
-#hojaCarrito .campo input, #contactoZona .campo input, #hojaCarrito .campo select {
+#hojaCarrito .campo input, #contactoZona .campo input, #contactoZona .campo select, #hojaCarrito .campo select {
   width: 100%; min-width: 0; min-height: 46px; border: 1px solid var(--linea);
   padding: 9px 12px; border-radius: 10px; background: white; font-size: 16px;
 }

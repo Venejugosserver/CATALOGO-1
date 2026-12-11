@@ -4,15 +4,15 @@
   async function cargarDirectorio() {
     try {
       const r = await VJ.conector('pv.zonasAlta', {}, 8000);
-      if (!Array.isArray(r.zonas) || !r.zonas.length) throw new Error('Zonas no disponibles');
+      if (r.asesoresPorZona !== true || !Array.isArray(r.zonas) || !r.zonas.length) throw new Error('Zonas no disponibles');
       return { zonas: r.zonas, contacto: zona => VJ.conector('pv.contactoAlta', { zona }, 30000) };
     } catch {
-      const r = await fetch('rutas-comerciales.json', { cache: 'no-cache' });
+      const r = await fetch('rutas-comerciales.json?v=asesores-zona', { cache: 'no-cache' });
       if (!r.ok) throw new Error('Directorio no disponible');
       const publicado = await r.json();
       return { zonas: Object.keys(publicado.zonas), periodo: publicado.periodo, contacto(zona) {
         const ruta = publicado.zonas[zona];
-        return { alternativa: ruta.alternativa, contactos: ruta.asesores.map(asesor => ({ asesor, telefono: publicado.vendedores[asesor] })) };
+        return { contactos: ruta.asesores.map(asesor => ({ asesor, telefono: publicado.vendedores[asesor] || '' })) };
       } };
     }
   }
@@ -46,6 +46,7 @@
     const campo = raiz.querySelector('input'), lista = raiz.querySelector('[role="listbox"]');
     const estado = raiz.querySelector('.estado-zonas'), salida = raiz.querySelector('.resultado-contacto');
     let turno = 0, directorio, indice = -1;
+    let indiceZonas = [];
 
     function cerrarLista() {
       lista.hidden = true;
@@ -56,20 +57,18 @@
     function filtrar() {
       if (!directorio) return;
       const palabras = VJ.terminosBusqueda(campo.value);
-      const coincidencias = directorio.zonas.filter(zona => {
-        const nombre = VJ.normTexto(zona);
-        return palabras.every(palabra => nombre.includes(palabra));
-      });
+      const coincidencias = indiceZonas.filter(z => palabras.every(palabra => z.nombre.includes(palabra)));
       cerrarLista();
-      lista.replaceChildren();
+      const opciones = document.createDocumentFragment();
       for (const [i, zona] of coincidencias.entries()) {
         const opcion = document.createElement('li');
         opcion.id = idLista + '-' + i;
         opcion.setAttribute('role', 'option');
         opcion.setAttribute('aria-selected', 'false');
-        opcion.textContent = zona;
-        lista.append(opcion);
+        opcion.textContent = zona.etiqueta;
+        opciones.append(opcion);
       }
+      lista.replaceChildren(opciones);
       if (!coincidencias.length) {
         estado.textContent = 'No encontramos esa zona.';
         salida.replaceChildren();
@@ -143,15 +142,37 @@
       try {
         const r = await directorio.contacto(zona);
         if (!raiz.isConnected || peticion !== turno) return;
-        const contactos = r.contactos.filter(c => typeof c.asesor === 'string' && /^[1-9]\d{7,14}$/.test(c.telefono));
-        salida.textContent = contactos.length ? (r.alternativa ? 'Contacto disponible en tu zona' :
-          contactos.length > 1 ? 'Estos vendedores comparten la atención de tu zona. Elige a quién contactar.' : 'Vendedor sugerido para tu zona') :
-          'Todavía no hay un WhatsApp de vendedor registrado para esta zona.';
-        for (const c of contactos) {
-          const texto = 'Hola, quisiera registrarme como cliente. Mi negocio está en la zona ' + zona + '.';
-          salida.append(enlaceWhatsApp(c.telefono, texto, c.asesor + ' · WhatsApp +' + c.telefono));
+        const contactos = r.contactos;
+        salida.replaceChildren();
+        if (!contactos.length) {
+          salida.textContent = 'El maestro aún no indica un vendedor para esta zona.';
+          ofrecerContactoGeneral(salida);
+          return;
         }
-        if (!contactos.length) ofrecerContactoGeneral(salida);
+        const etiqueta = document.createElement('label');
+        etiqueta.className = 'campo';
+        const titulo = document.createElement('span');
+        titulo.textContent = 'Vendedor de la zona';
+        const selector = document.createElement('select');
+        selector.add(new Option('Selecciona el vendedor', ''));
+        for (const c of contactos) selector.add(new Option(c.asesor, c.asesor));
+        etiqueta.append(titulo, selector);
+        const detalle = document.createElement('div');
+        salida.append(etiqueta, detalle);
+        function verContacto() {
+          detalle.replaceChildren();
+          const c = contactos.find(c => c.asesor === selector.value);
+          if (!c) return;
+          if (!/^[1-9]\d{7,14}$/.test(c.telefono || '')) {
+            detalle.textContent = 'El WhatsApp de este vendedor está pendiente. Puedes consultar a cobertura.';
+            ofrecerContactoGeneral(detalle);
+            return;
+          }
+          const texto = 'Hola, quisiera registrarme como cliente. Mi negocio está en la zona ' + zona + '.';
+          detalle.append(enlaceWhatsApp(c.telefono, texto, c.asesor + ' · WhatsApp +' + c.telefono));
+        }
+        selector.onchange = verContacto;
+        if (contactos.length === 1) { selector.value = contactos[0].asesor; verContacto(); }
       } catch {
         if (raiz.isConnected && peticion === turno) {
           reintentar(salida, 'No se pudo consultar el vendedor.', () => mostrar(zona));
@@ -171,6 +192,7 @@
       try {
         directorio = await zonas();
         if (!campo.isConnected) return;
+        indiceZonas = directorio.zonas.map(etiqueta => ({ etiqueta, nombre: VJ.normTexto(etiqueta) }));
         estado.textContent = '';
         if (document.activeElement === campo) filtrar();
         if (directorio.periodo) {
