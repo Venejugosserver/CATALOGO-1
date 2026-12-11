@@ -196,6 +196,69 @@ function pvPerfilElegido(d) {
     pvFalla('Revisa el vendedor elegido, el documento y el código del cliente.');
   return cliente;
 }
+function pvResumenZonas(filas) {
+  const zonas = new Map();
+  for (const fila of filas) {
+    const zona = pvNorm(fila.zona), asesor = pvNorm(fila.asesor);
+    if (!zonas.has(zona)) zonas.set(zona, new Map());
+    const grupo = zonas.get(zona);
+    if (!grupo.has(asesor)) grupo.set(asesor, { asesor, clientes: 0, habilitados: 0 });
+    const cuenta = grupo.get(asesor);
+    cuenta.clientes++;
+    if (pvCodigo(fila.codigo) && pvCodigo(fila.codigo) !== '0') cuenta.habilitados++;
+  }
+  return Array.from(zonas, ([zona, grupo]) => ({
+    zona, asesores: Array.from(grupo.values()).sort((a,b) => b.clientes - a.clientes || a.asesor.localeCompare(b.asesor))
+  })).sort((a,b) => a.zona.localeCompare(b.zona));
+}
+function pvGuardarZonas(hoja, zonas) {
+  hoja.getRange(2, 5, zonas.length, 2).setValues(zonas.map(z => [pvSellar(z.zona, 'zona-alta'), pvSellar(z.asesores, 'ruta|' + z.zona)]));
+  hoja.getRange(1, 5).setValues([[zonas.length]]);
+}
+function pvContactos() {
+  const dato = pvProps().getProperty('PV_CONTACTOS_WA');
+  return dato ? pvAbrir(dato, 'whatsapp-comercial') : [];
+}
+function pvGuardarContactos(filas, compartidos) {
+  if (!Array.isArray(filas) || !filas.length) pvFalla('Selecciona el directorio de vendedores.');
+  const nombres = new Set(), contactos = filas.map(f => {
+    const asesor = pvNorm(pvTexto(f.asesor, 100)), telefono = String(f.telefono || '');
+    if (!asesor || nombres.has(asesor) || !/^[1-9]\d{7,14}$/.test(telefono))
+      pvFalla('Hay un nombre duplicado o un número internacional inválido.');
+    nombres.add(asesor);
+    return { asesor, telefono };
+  });
+  if (compartidos !== true && new Set(contactos.map(c => c.telefono)).size !== contactos.length)
+    pvFalla('Confirma las líneas compartidas antes de activar el directorio.');
+  const sellado = pvSellar(contactos, 'whatsapp-comercial');
+  if (sellado.length > 9000) pvFalla('El directorio supera el tamaño admitido para los contactos.');
+  return pvLock(() => {
+    const hoja = pvMaestroActivo();
+    if (!Number(hoja.getRange(1, 5).getValue())) {
+      const perfiles = hoja.getRange(2, 1, hoja.getLastRow()-1, 2).getValues().filter(r=>r[0])
+        .map(([idx, dato]) => pvAbrir(dato, 'cliente|' + idx));
+      pvGuardarZonas(hoja, pvResumenZonas(perfiles));
+    }
+    pvProps().setProperty('PV_CONTACTOS_WA', sellado);
+    return { guardados: contactos.length };
+  });
+}
+function pvRutaAlta(d) {
+  if (!pvProps().getProperty('PV_CONTACTOS_WA')) pvFalla('Directorio comercial pendiente de activación.');
+  const hoja = pvMaestroActivo(), n = Number(hoja.getRange(1, 5).getValue());
+  if (!n) pvFalla('Administración debe activar el directorio de WhatsApp en Maestro de clientes.');
+  const zonas = hoja.getRange(2, 5, n, 1).getValues().map(([dato]) => pvAbrir(dato, 'zona-alta'));
+  if (d.accion === 'pv.zonasAlta') return { zonas };
+  const zona = pvNorm(d.zona), pos = zonas.indexOf(zona);
+  if (pos < 0) pvFalla('Selecciona una zona del maestro.');
+  const asesores = pvAbrir(hoja.getRange(pos + 2, 6).getValue(), 'ruta|' + zona);
+  const directorio = new Map(pvContactos().map(c => [c.asesor, c.telefono]));
+  const disponibles = asesores.filter(a => directorio.has(a.asesor));
+  const mayor = disponibles.length ? disponibles[0].clientes : 0;
+  return { zona, alternativa: mayor < asesores[0].clientes,
+    contactos: disponibles.filter(a => a.clientes === mayor).map(a => ({ asesor: a.asesor, telefono: directorio.get(a.asesor) })) };
+}
+
 function pvImportar(filas) {
   if (!Array.isArray(filas) || !filas.length || filas.length > 20000)
     pvFalla('El archivo debe contener entre 1 y 20.000 perfiles.');
@@ -237,6 +300,7 @@ function pvImportar(filas) {
         .getRange(1, 1, valores.length + 1, 2)
         .setValues([['índice documento', 'perfil cifrado'], ...valores]);
       pvGuardarDirectorio(hoja, Array.from(asesores.values()).sort());
+      pvGuardarZonas(hoja, pvResumenZonas(filas));
       SpreadsheetApp.flush();
       prop.setProperty('PV_MAESTRO', nombre);
     } catch (e) {
@@ -1046,6 +1110,7 @@ function pvControlInventario(d, cuenta) {
   });
 }
 function pvAccion(d) {
+  if (['pv.zonasAlta', 'pv.contactoAlta'].includes(d.accion)) return { ok: true, ...pvRutaAlta(d) };
   if (d.accion === 'pv.perfilRif') {
     const c = pvClientePorRif(d.documento);
     return { ok: true, perfil: { nombre: c.nombre, asesor: c.asesor, habilitado: !!c.codigo && c.codigo !== '0',
@@ -1070,6 +1135,7 @@ function pvAccion(d) {
     case 'pv.prepararControl':
     case 'pv.guardarControl':
       return { ok: true, ...pvControlInventario(d, a) };
+    case 'pv.contactosWa': return { ok: true, ...pvGuardarContactos(d.contactos, d.compartidos) };
     case 'pv.maestro':
       return { ok: true, ...pvImportar(d.filas) };
     case 'pv.sincronizarStock':

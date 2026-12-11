@@ -682,6 +682,13 @@
       salida.textContent = conectorAnterior ? 'La consulta por RIF está pendiente de activación en el servidor.' : err.message;
       if (/^[0-9]/.test(rif) && err.message === 'Escribe el RIF completo tal como figura en tu perfil.')
         salida.textContent = 'Agrega la letra inicial de tu RIF. El servidor todavía requiere el tipo de persona.';
+      if (/^No encontramos ese RIF en el maestro/i.test(err.message)) {
+        const alta = document.createElement('section');
+        alta.className = 'alta-en-carrito';
+        alta.innerHTML = '<h3>Contacta a un vendedor</h3><div class="alta-selector"></div><a href="alta-cliente.html" class="enlace" target="_blank" rel="noopener noreferrer">Abrir en otra pestaña</a>';
+        salida.append(alta);
+        VJContactoZona.montar(alta.querySelector('.alta-selector'));
+      }
       const boton = document.createElement('button');
       boton.type = 'button'; boton.className = 'btn btn-mini';
       boton.textContent = conectorAnterior ? 'Usar el envío anterior' : 'Volver a buscar';
@@ -892,7 +899,18 @@
       pie.innerHTML = anteriores.length ? `<button class="btn" data-pedido="reenviar">Recuperar pedido anterior pendiente (${anteriores.length})</button>` : ''; return;
     }
     const bloqueado = !vendedorDesbloqueado;
-    cuerpo.innerHTML = avisos + cajaVendedor() + lineas.map(({ p, q, it }, i) => {
+    const descuentosAbiertos = cuerpo.querySelector('.acceso-descuentos')?.open;
+    const fichaCliente = `
+      <div class="cliente-prepedido"><h3>Datos del cliente</h3>
+        ${envioAnterior ? `<button type="button" class="enlace" id="volverConsultaRif">Volver a la consulta por RIF</button>
+        <label class="campo"><span>Vendedor asignado</span><select data-cliente="asesor" disabled><option value="">Cargando vendedores…</option></select></label>
+        <label class="campo"><span>Código del cliente</span><input data-cliente="codigo" maxlength="100" value="${esc(pedido.cliente.codigo || '')}" autocomplete="off"></label>
+        ` : ''}<label class="campo"><span>${envioAnterior ? 'RIF o cédula del cliente' : 'RIF del cliente'}</span><input data-cliente="documento" maxlength="30" value="${esc(pedido.cliente.documento || '')}" placeholder="${envioAnterior ? 'Documento registrado en el maestro' : 'RIF con o sin letra inicial'}" autocomplete="off"></label>
+        <div id="perfilMaestro" role="status"></div>
+        <p class="nota">${AVISO_DOCUMENTO}</p>
+        <div id="estadoEnvioPV" role="status" aria-live="polite"></div>
+      </div>`;
+    cuerpo.innerHTML = avisos + fichaCliente + (bloqueado ? `<details class="acceso-descuentos" ${descuentosAbiertos ? 'open' : ''}><summary>Descuentos del vendedor</summary>${cajaVendedor()}</details>` : cajaVendedor()) + `<h3 class="titulo-lineas">Productos (${lineas.length})</h3>` + lineas.map(({ p, q, it }, i) => {
       const { pr, dv, unitC } = precioLinea(p, it);
       const conDesc = pr.descuento || dv;
       return `<div class="linea-pedido tarjeta-linea" style="--i:${Math.min(i, 12)}" data-id="${p.id}">
@@ -902,8 +920,8 @@
           <div class="s">${esc(p.marca)}${p.unidad ? ' · ' + esc(VJ.nombreUnidad(p.unidad)) : ''}${p.codigo ? ' · Cód. ' + esc(p.codigo) : ''}</div>
           <div class="precio-fila">
             <span class="pu">${dinero(unitC / 100)} c/u${pr.descuento ? ` <span class="ahorro">(-${pr.descuento}%)</span>` : ''}</span>
-            <label class="dv-check${bloqueado ? ' bloqueado' : ''}" title="${bloqueado ? 'Bloqueado: desbloquea con la clave del responsable' : 'Descuento del responsable'}"><input type="checkbox" data-linea="dv-check" ${it.dvActivo ? 'checked' : ''} aria-label="Descuento para ${esc(p.producto)}"><span>${bloqueado ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>' : ''}Desc.</span></label>
-            <span class="dv-pct${bloqueado ? ' bloqueado' : ''}"><input type="text" inputmode="decimal" data-linea="dv" value="${it.dvActivo && it.dv ? it.dv : ''}" placeholder="0" ${bloqueado ? 'readonly' : ''} aria-label="Porcentaje de descuento para ${esc(p.producto)}">%</span>
+            <label ${bloqueado && !it.dvActivo ? 'hidden' : ''} class="dv-check${bloqueado ? ' bloqueado' : ''}" title="${bloqueado ? 'Bloqueado: desbloquea con la clave del responsable' : 'Descuento del responsable'}"><input type="checkbox" data-linea="dv-check" ${it.dvActivo ? 'checked' : ''} aria-label="Descuento para ${esc(p.producto)}"><span>${bloqueado ? '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>' : ''}Desc.</span></label>
+            <span ${bloqueado && !it.dvActivo ? 'hidden' : ''} class="dv-pct${bloqueado ? ' bloqueado' : ''}"><input type="text" inputmode="decimal" data-linea="dv" value="${it.dvActivo && it.dv ? it.dv : ''}" placeholder="0" ${bloqueado ? 'readonly' : ''} aria-label="Porcentaje de descuento para ${esc(p.producto)}">%</span>
           </div>
           <div class="cantidad">
             <button type="button" data-linea="menos" aria-label="Restar uno">−</button>
@@ -913,19 +931,10 @@
         </div>
         <div class="total-linea">${dinero(unitC * q / 100)}${tasa ? `<span class="bs-linea">${enBs(unitC * q / 100)}</span>` : ''}${conDesc ? `<s>${dinero(VJ.centavos(pr.base) * q / 100)}</s>` : ''}<button class="btn-quitar" data-linea="quitar">Quitar</button></div>
       </div>`;
-    }).join('') + `
-      <div style="margin-top:16px">
-        ${envioAnterior ? `<button type="button" class="enlace" id="volverConsultaRif">Volver a la consulta por RIF</button>
-        <label class="campo"><span>Vendedor asignado</span><select data-cliente="asesor" disabled><option value="">Cargando vendedores…</option></select></label>
-        <label class="campo"><span>Código del cliente</span><input data-cliente="codigo" maxlength="100" value="${esc(pedido.cliente.codigo || '')}" autocomplete="off"></label>
-        ` : ''}<label class="campo"><span>${envioAnterior ? 'RIF o cédula del cliente' : 'RIF del cliente'}</span><input data-cliente="documento" maxlength="30" value="${esc(pedido.cliente.documento || '')}" placeholder="${envioAnterior ? 'Documento registrado en el maestro' : 'RIF con o sin letra inicial'}" autocomplete="off"></label>
-        <div id="perfilMaestro" role="status"></div>
-        <p class="nota">${AVISO_DOCUMENTO}</p>
-        <div id="estadoEnvioPV" role="status" aria-live="polite"></div>
-      </div>`;
+    }).join('');
     const bloq = !vendedorDesbloqueado;
     const tope = vendedorDesbloqueado ? vendedorDesbloqueado.maxDescuento : TIENDA.topeClavePanel;
-    pie.innerHTML = `<div class="desc-pedido${bloq ? ' bloqueado' : ''}">
+    pie.innerHTML = `<div ${bloq && !pedido.descPedido ? 'hidden' : ''} class="desc-pedido${bloq ? ' bloqueado' : ''}">
         <label for="descPedido"><strong>Descuento sobre el pedido</strong><small>${bloq ? 'Bloqueado: desbloquea con el responsable y la clave.' : `Se aplica al total · hasta ${tope}%`}</small></label>
         <span class="dv-pct${bloq ? ' bloqueado' : ''}"><input type="text" inputmode="decimal" id="descPedido" data-desc-pedido value="${pedido.descPedido > 0 ? pedido.descPedido : ''}" placeholder="0" ${bloq ? 'readonly' : ''}>%</span>
       </div>` + resumenHTML(snapshotPedido()) + botonesHTML(false);
@@ -1003,7 +1012,7 @@
         : { vendedorConfirmado: true, confirmacion: confirmacionRif };
       const {orden, stock} = await VJ.conector(envioAnterior ? 'pv.registrar' : 'pv.registrarRif', {
         pedido: { id: pedido.intento, lineas: sn.lineas, descPedido: sn.descPedido, tasa: sn.tasa },
-        documento: c.documento, ...identidad, token
+        documento: c.documento, ...identidad, ...(descuento ? { token } : {})
       }, 150000);
       aplicarStockEnVivo(stock);
       pedido.registro = orden; vendedorDesbloqueado = null;
@@ -1065,6 +1074,7 @@
   function pedirDesbloqueo() {
     aviso('Para aplicar el descuento, escribe el responsable y la clave, y pulsa “Desbloquear”.', 3500);
     const caja = $('#cajaVendedor'); if (!caja) return;
+    const plegable = caja.closest('details'); if (plegable) plegable.open = true;
     caja.scrollIntoView({ behavior: reducirMov.matches ? 'auto' : 'smooth', block: 'center' });
     caja.classList.remove('llamar'); void caja.offsetWidth; caja.classList.add('llamar');
     const i = $('#responsableDesc'); const k = $('#claveVendedor');
@@ -1103,11 +1113,15 @@
     if (typeof html2canvas !== 'function') { aviso('La descarga aún está cargando, intenta de nuevo en un momento.'); return; }
     const sn = snapshotPedido(), t = sn.totales, c = sn.cliente || {};
     const cap = $('#pedidoCaptura');
-    cap.innerHTML = `<div class="cab"><img src="logo.png" alt=""><div><h2>${esc(TIENDA.nombre)}</h2><div style="color:var(--gris);font-size:13px">${sn.numero ? 'Prepedido ' + esc(sn.numero) : 'Borrador de pedido'} · ${esc(sn.registrado_en ? fechaLarga(sn.registrado_en) : fechaLarga(new Date().toISOString()))}</div></div></div>
-      ${sn.version ? `<p>Comprobante de la revisión ${Number(sn.version)}</p>` : ''}<p>${esc(AVISO_DOCUMENTO)}</p>
-      ${c.documento ? `<div><strong>Documento:</strong> ${esc(c.documento)}</div>` : ''}
-      ${sn.asignacion ? `<div><strong>Vendedor de la factura:</strong> ${esc(sn.asignacion.asesor)} · Zona ${esc(sn.asignacion.zona)}</div><div><strong>Día de visita:</strong> ${esc(sn.asignacion.diaVisita || 'Sin asignar')}</div>` : ''}
-      ${c.nombre || c.telefono || c.direccion ? `<div style="font-size:14px;margin-bottom:12px">${c.nombre ? `<div><strong>Cliente:</strong> ${esc(c.nombre)}</div>` : ''}${c.telefono ? `<div><strong>Teléfono:</strong> ${esc(c.telefono)}</div>` : ''}${c.direccion ? `<div><strong>Dirección:</strong> ${esc(c.direccion)}</div>` : ''}</div>` : ''}
+    cap.innerHTML = `<div class="cab"><img src="logo.png" alt=""><div><h2>${sn.numero ? 'Prepedido' : 'Borrador de prepedido'}</h2><div style="color:var(--gris);font-size:13px">${esc(sn.numero || TIENDA.nombre)} · ${esc(sn.registrado_en ? fechaLarga(sn.registrado_en) : fechaLarga(new Date().toISOString()))}</div></div></div>
+      ${sn.version ? `<p>Comprobante de la revisión ${Number(sn.version)}</p>` : ''}
+      <div class="ficha-comprobante">
+        ${c.nombre ? `<div><strong>Cliente:</strong> ${esc(c.nombre)}</div>` : ''}
+        ${c.documento ? `<div><strong>Documento:</strong> ${esc(c.documento)}</div>` : ''}
+        ${sn.asignacion ? `<div><strong>Vendedor de la factura:</strong> ${esc(sn.asignacion.asesor)}</div><div><strong>Zona:</strong> ${esc(sn.asignacion.zona)}</div><div><strong>Día de visita:</strong> ${esc(sn.asignacion.diaVisita || 'Sin asignar')}</div>` : ''}
+        ${c.telefono ? `<div><strong>Teléfono:</strong> ${esc(c.telefono)}</div>` : ''}
+        ${c.direccion ? `<div><strong>Dirección:</strong> ${esc(c.direccion)}</div>` : ''}
+      </div>
       <table><thead><tr><th>Producto</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Total</th></tr></thead><tbody>
       ${sn.lineas.map(x => `<tr><td>${esc(x.producto)}<div style="color:var(--gris);font-size:11.5px">${esc(x.marca)}${x.unidad ? ' · ' + esc(VJ.nombreUnidad(x.unidad)) : ''}${x.codigo ? ' · Cód. ' + esc(x.codigo) : ''}${x.descCatalogo ? ' · -' + x.descCatalogo + '%' : ''}${x.dv ? ' · vendedor -' + x.dv + '%' : ''}</div></td><td class="num">${x.q}</td><td class="num">${dinero(x.precioFinal)}</td><td class="num">${dinero(x.totalLinea)}</td></tr>`).join('')}
       </tbody></table>
@@ -1119,7 +1133,7 @@
       ${sn.tasa ? `<div style="display:flex;justify-content:space-between;margin-top:6px;font-size:14px"><span>Total en bolívares · tasa BCV ${VJ.dineroBs(sn.tasa.tasa)}${sn.tasa.fecha ? ' del ' + esc(sn.tasa.fecha.split('-').reverse().join('/')) : ''}</span><strong>${bsDe(t.final, sn)}</strong></div>` : ''}
       ${c.nota ? `<div style="margin-top:10px;font-size:13px"><strong>Nota:</strong> ${esc(c.nota)}</div>` : ''}
       ${sn.numero && sn.vendedor ? `<div style="margin-top:10px;font-size:12.5px"><strong>Descuento autorizado por:</strong> ${esc(sn.vendedor ? sn.vendedor.nombre : '—')}</div>` : ''}
-      <div style="margin-top:14px;font-size:11px;color:var(--gris)">Solicitud de pedido sujeta a confirmación de disponibilidad y precio. ${esc((window.VJ_LEGAL && VJ_LEGAL.empresa.razon) || '')} · RIF ${esc((window.VJ_LEGAL && VJ_LEGAL.empresa.rif) || '')}</div>`;
+      <p class="nota-comprobante">${esc(AVISO_DOCUMENTO)}</p><div style="margin-top:14px;font-size:11px;color:var(--gris)">Solicitud de pedido sujeta a confirmación de disponibilidad y precio. ${esc((window.VJ_LEGAL && VJ_LEGAL.empresa.razon) || '')} · RIF ${esc((window.VJ_LEGAL && VJ_LEGAL.empresa.rif) || '')}</div>`;
     btn.disabled = true; const txt = btn.textContent; btn.textContent = 'Generando…';
     try {
       const canvas = await html2canvas(cap, { backgroundColor: '#ffffff', scale: 2, useCORS: true });

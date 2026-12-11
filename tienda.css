@@ -906,3 +906,36 @@ dialog.consent::backdrop { background: rgba(4, 14, 60, .62); backdrop-filter: bl
 .desc-total { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; font-size: 14px; color: var(--rojo-700); background: var(--rojo-050); border-radius: 10px; padding: 8px 10px; margin-top: 4px; }
 .desc-total small { display: block; color: var(--gris); font-size: 12px; font-weight: 500; }
 .desc-total strong { font-size: 16px; white-space: nowrap; }
+
+/* Prepedido y alta de clientes */
+#hojaCarrito { width: min(100%, 520px); }
+#hojaCarrito .hoja-cab { border-bottom: 3px solid var(--azul); }
+#contenidoCarrito { background: #f5f7fc; }
+#hojaCarrito .linea-pedido { background: white; border: 1px solid var(--linea); border-radius: 12px; margin: 0 0 7px; padding: 12px; grid-template-columns: 48px minmax(0,1fr) auto; }
+#hojaCarrito .linea-pedido .mini { width: 48px; height: 48px; }
+#hojaCarrito .linea-pedido .n { overflow-wrap: anywhere; }
+#hojaCarrito [hidden] { display: none !important; }
+.acceso-descuentos { margin-bottom: 12px; }
+.acceso-descuentos summary { cursor: pointer; color: var(--gris); font-weight: 600; padding: 6px 0; }
+.cliente-prepedido, .alta-tarjeta { border: 1px solid var(--linea); border-radius: 14px; padding: 16px; background: white; }
+.cliente-prepedido h3, .alta-en-carrito h3 { margin: 0 0 10px; }
+.alta-en-carrito { padding: 14px; background: #eff8f4; border-radius: 12px; margin: 10px 0; }
+.resultado-contacto { line-height: 1.5; }
+.resultado-contacto .whatsapp-alta { display: block; width: fit-content; margin: 8px 0; color: white; background: #116547; border-color: #116547; white-space: normal; }
+.pagina-alta { min-height: 100vh; display: grid; place-items: center; padding: 16px; background: #eef2fa; }
+.alta-tarjeta { width: min(100%, 470px); padding: clamp(20px,5vw,36px); }
+.alta-tarjeta h1 { margin: 16px 0 8px; line-height: 1.12; }
+.alta-volver { display: inline-block; margin-top: 20px; }
+.pedido-captura .cab { padding: 16px; background: #eef3ff; border-top: 5px solid #1545b4; border-bottom: 0; border-radius: 10px; }
+.pedido-captura th { padding: 9px 5px; background: #eaf0fb; }
+.pedido-captura tbody tr:nth-child(even) { background: #f6f8fc; }
+@media (max-width: 400px) {
+  #hojaCarrito .linea-pedido { grid-template-columns: 38px minmax(0,1fr) auto; gap: 7px; padding: 9px; }
+  #hojaCarrito .linea-pedido .mini { width: 38px; height: 38px; }
+}
+.cliente-prepedido { margin-bottom: 12px; }
+.titulo-lineas { margin: 8px 0; font-size: 15px; }
+.ficha-comprobante { display: flex; flex-wrap: wrap; margin: 16px 0; }
+.ficha-comprobante > div { width: 50%; padding: 5px 12px 5px 0; overflow-wrap: anywhere; }
+.ficha-comprobante strong { display: block; color: var(--gris); font-size: 12px; }
+.nota-comprobante { margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--linea); font-size: 12px; }

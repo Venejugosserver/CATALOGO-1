@@ -629,3 +629,37 @@ if (require.main === module)
     call({ accion: 'pv.anular', token: admin, id: id2, version: 1, motivo: 'Cancelación tardía' });
     assert.equal(call({ accion: 'pv.stock' }).stock[1], 25);
   });
+
+if (require.main === module)
+  test('Altas por zona con directorio cifrado, empates y existencias del pedido sin token', () => {
+    const { call, admin, ctx, hojas } = entorno();
+    const zonas = ['Sur','Sur','Sur','Norte','Norte','Oeste'];
+    const asesores = ['A','B','B','A','C','Falta'];
+    const filas = zonas.map((zona,i) => ({ zona, asesor: asesores[i], documento:'J20000000'+i, nombre:'Prueba '+i, codigo:'TEST' }));
+    call({ accion:'pv.maestro', token:admin, filas });
+    const lista = [{asesor:'A',telefono:'580000000001'},{asesor:'C',telefono:'580000000002'}];
+    const activar = (contactos,extra={}) => call({ accion:'pv.contactosWa', token:admin, contactos, ...extra });
+    assert.throws(() => activar(lista,{token:''}));
+    assert.throws(() => activar([...lista,lista[0]]));
+    assert.throws(() => activar([lista[0],{...lista[1],telefono:lista[0].telefono}]));
+    activar(lista);
+    const ruta = zona => call({ accion:'pv.contactoAlta', zona });
+    assert.equal(ruta('sur').contactos[0].asesor, 'A'); assert.equal(ruta('sur').alternativa,true);
+    assert.deepEqual(Array.from(ruta('NORTE').contactos,c=>c.asesor),['A','C']);
+    assert.equal(ruta('Oeste').contactos.length,0);
+    assert.equal(call({accion:'pv.zonasAlta'}).zonas.length,3);
+    assert.throws(()=>ruta('desconocida'));
+    const props = ctx.PropertiesService.getScriptProperties();
+    assert.ok(!props.getProperty('PV_CONTACTOS_WA').includes(lista[0].telefono));
+    assert.ok(!JSON.stringify(hojas[props.getProperty('PV_MAESTRO')].filas).includes('NORTE'));
+    const stock = () => call({accion:'pv.stock'}).stock[1];
+    const inicial = stock();
+    const perfil = call({accion:'pv.perfilRif',documento:filas[0].documento}).perfil;
+    ruta('NORTE'); assert.equal(stock(),inicial);
+    const pedido = {accion:'pv.registrarRif',documento:filas[0].documento,confirmacion:perfil.confirmacion,
+      vendedorConfirmado:true,pedido:{id:crypto.randomUUID(),lineas:[{id:1,q:1}]}};
+    const orden = call(pedido).orden;
+    assert.equal(stock(),inicial-1); assert.equal(call(pedido).orden.id,orden.id); assert.equal(stock(),inicial-1);
+    call({accion:'pv.maestro',token:admin,filas:[{...filas[0],zona:'Nueva'}]});
+    assert.equal(ruta('Nueva').contactos[0].asesor,'A'); assert.throws(()=>ruta('Norte'));
+  });
