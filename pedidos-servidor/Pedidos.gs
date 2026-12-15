@@ -126,8 +126,9 @@ function pvClienteSinPrefijo(rif) {
     const fila = hoja.getRange(2, 7, n, 1).createTextFinder(clave).matchEntireCell(true).findNext();
     if (!fila) return null;
     const pos = fila.getRow();
-    if (hoja.getRange(pos, 8).getValue() === 'varios') pvFalla('Hay más de un cliente con ese número. Agrega la letra inicial de tu RIF.');
-    const [indice, perfil] = hoja.getRange(pos, 1, 1, 2).getValues()[0];
+    const filaCliente = hoja.getRange(pos, 1, 1, 8).getValues()[0];
+    if (filaCliente[7] === 'varios') pvFalla('Hay más de un cliente con ese número. Agrega la letra inicial de tu RIF.');
+    const [indice, perfil] = filaCliente;
     return pvAbrir(perfil, 'cliente|' + indice);
   }
   // Compatibilidad con maestros anteriores a la columna de búsqueda numérica.
@@ -149,6 +150,29 @@ function pvClientePorRif(valor) {
   const c = /^[A-Z]/.test(rif) ? pvIndiceClientes()(rif) : pvClienteSinPrefijo(rif);
   if (!c) pvFalla('No encontramos ese RIF en el maestro. Revisa el documento o contacta al vendedor de tu zona.');
   return c;
+}
+// Solo para la vista previa. El registro de pedidos consulta siempre el maestro.
+// El identificador de cada importación separa las entradas de perfiles anteriores.
+function pvVistaRif(valor) {
+  const rif = pvDoc(valor);
+  const maestro = pvProps().getProperty('PV_MAESTRO');
+  if (!maestro) pvFalla('Administración debe cargar el maestro de clientes.');
+  const cache = pvCache();
+  const clave = 'vistaRif1|' + pvIndice('vista-rif', maestro + '|' + rif);
+  if (cache) {
+    try {
+      const dato = cache.get(clave);
+      if (dato) return pvAbrir(dato, clave);
+    } catch (e) { /* Si la caché falla, se lee el maestro cifrado. */ }
+  }
+  const c = pvClientePorRif(rif);
+  const perfil = { nombre: c.nombre, asesor: c.asesor, zona: c.zona, sector: c.sector || null,
+    diaVisita: c.diaVisita || '', habilitado: !!c.codigo && c.codigo !== '0', confirmacion: pvConfirmacionRif(c) };
+  if (cache) {
+    try { cache.put(clave, pvSellar(perfil, clave), 120); }
+    catch (e) { /* La caché es opcional. */ }
+  }
+  return perfil;
 }
 function pvRifDelRecibo(documento, valor) {
   const rif = pvDoc(valor);
@@ -1138,11 +1162,7 @@ function pvControlInventario(d, cuenta) {
 }
 function pvAccion(d) {
   if (['pv.zonasAlta', 'pv.contactoAlta'].includes(d.accion)) return { ok: true, ...pvRutaAlta(d) };
-  if (d.accion === 'pv.perfilRif') {
-    const c = pvClientePorRif(d.documento);
-    return { ok: true, perfil: { nombre: c.nombre, asesor: c.asesor, zona: c.zona, sector: c.sector || null, diaVisita: c.diaVisita || '', habilitado: !!c.codigo && c.codigo !== '0',
-      confirmacion: pvConfirmacionRif(c) } };
-  }
+  if (d.accion === 'pv.perfilRif') return { ok: true, perfil: pvVistaRif(d.documento) };
   if (['pv.registrar', 'pv.registrarRif'].includes(d.accion)) return { ok: true, ...pvRegistrar(d) };
   if (d.accion === 'pv.asesores') return { ok: true, asesores: pvAsesores() };
   if (d.accion === 'pv.stock') return { ok: true, ...pvConsultarStock() };

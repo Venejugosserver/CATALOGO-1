@@ -114,6 +114,7 @@
           <option value="agotados">Agotados</option>
           <option value="destacados">Destacados</option>
           <option value="sin-codigo">Sin código</option>
+          <option value="sin-unidad">Sin unidad de venta</option>
           <option value="precio-cero">Precio en 0</option>
           <option value="problemas">Con problemas</option>
         </select>
@@ -146,7 +147,7 @@
           <span class="c-sel"><input type="checkbox" id="selTodos" aria-label="Seleccionar página"></span>
           <span class="c-img">Foto</span>
           <span class="c-cod">Código</span>
-          <span class="c-nom">Producto</span>
+          <span class="c-nom">Producto y unidad de venta</span>
           <span class="c-mar">Marca</span>
           <span class="c-cat">Categoría</span>
           <span class="c-pre num">Precio</span>
@@ -253,6 +254,7 @@
         <p class="nota">Sube el archivo <strong>INVENTARIO GENERAL</strong> tal como sale del sistema (Módulo, Código, Productos, Unidad, Stock, Precio, Unidad de Negocio, Sublínea) u otro Excel o CSV. Las columnas se detectan solas, aunque el encabezado no esté en la primera fila; la “Unidad de Negocio” se toma como marca y la sublínea asigna la categoría de los productos nuevos. Los precios con coma (2,22) se leen correctamente. Cada fila se empareja con el producto existente por <strong>ID</strong>, luego por <strong>módulo + código</strong> (el mismo código puede existir en MobilVendor y en Módulo B) y luego por <strong>nombre + marca</strong>, así las fotos y promociones no se pierden ni se cruzan.</p>
         <div class="modos">
           <label class="modo"><input type="radio" name="modoImport" value="agotar" checked><span><strong>Inventario completo (recomendado)</strong> Actualiza y agrega. Lo que no venga en el archivo queda agotado (stock 0) y conserva su foto.</span></label>
+          <label class="modo"><input type="radio" name="modoImport" value="presentacion"><span><strong>Solo presentación</strong> Completa Nombre comercial, Descripción o Unidad de venta en fichas existentes. Usa el ID del catálogo o el módulo y código.</span></label>
           <label class="modo"><input type="radio" name="modoImport" value="actualizar"><span><strong>Actualizar y agregar</strong> Actualiza los que coinciden y agrega los nuevos. No borra nada.</span></label>
           <label class="modo"><input type="radio" name="modoImport" value="solo-existentes"><span><strong>Solo precios y stock</strong> Actualiza los que coinciden; ignora productos nuevos.</span></label>
           <label class="modo"><input type="radio" name="modoImport" value="reemplazar"><span><strong>Reemplazar lista completa</strong> Lo que no esté en el archivo se elimina del catálogo.</span></label>
@@ -420,8 +422,8 @@
 <script src="conector.js?v=20261208pv"></script>
 <script src="pedido-local.js?v=20261208pv"></script>
 <script src="consentimiento.js?v=20261208pv"></script>
-<script src="comun.js?v=20261211sectores"></script>
-<script src="admin.js?v=20261210stk"></script>
+<script src="comun.js?v=20261215rapido"></script>
+<script src="admin.js?v=20261215rapido"></script>
 <script src="maestro-clientes.js?v=20261211sectores"></script>
 </body>
 </html>

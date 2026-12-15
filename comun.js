@@ -76,8 +76,23 @@
     const c = SUBLINEA_CATEGORIA[normTexto(sublinea)];
     return c || clasificar(nombre);
   }
-  const UNIDADES = { UNI: 'Unidad', UND: 'Unidad', DIS: 'Display', CAJA: 'Caja', KG: 'Kg', MULTIPACK: 'Multipack', BULTO: 'Bulto', PAQ: 'Paquete', BOLSA: 'Bolsa', FARDO: 'Fardo' };
+  const UNIDADES = { UNI: 'Unidad', UND: 'Unidad', UNIDAD: 'Unidad', DIS: 'Display', DISPLAY: 'Display', CAJA: 'Caja', KG: 'Kg', MULTIPACK: 'Multipack', BULTO: 'Bulto', 'BULTO RISTRA': 'Bulto-ristra', PAQ: 'Paquete', PAQUETE: 'Paquete', BOLSA: 'Bolsa', BANDEJA: 'Bandeja', FARDO: 'Fardo' };
   const nombreUnidad = u => UNIDADES[normTexto(u)] || String(u || '').trim();
+  // La medida del almacén se conserva independientemente de la unidad que
+  // verá el cliente. La conversión es de presentación, sin recalcular el precio.
+  function unidadDeInventario(p, almacen) {
+    if (p.categoria === 'bebidas') return almacen;
+    const marca = normTexto(p.marca), linea = normTexto(p.sublinea);
+    if (marca === 'NESTLE' || marca === 'SAVOY') {
+      if (/^(CHOCOLATES?|GALLETAS?)( |$)/.test(linea)) return 'BULTO-RISTRA';
+      // El inventario histórico incluye referencias sin sublínea.
+      const nombre = normTexto(p.nombreAlmacen || p.producto);
+      if (!linea && p.categoria === 'snacks-dulces' &&
+          /\b(SAVOY|KIT ?KAT|KK 4FINGERS|COCOSETTE|ESPECIALIDADES|OSCURO|PNGPNG|SAMBA|SUSY|TORONTO|GALAK|CRI CRI|RIKIT[IÍ]|CHOCOLATE|GALLETA)\b/.test(nombre))
+        return 'BULTO-RISTRA';
+    }
+    return 'UNI';
+  }
   // El código solo es único dentro de cada módulo (el mismo número puede existir en MobilVendor y en Módulo B)
   const claveModuloCodigo = (modulo, codigo) => normTexto(modulo) + '|' + normTexto(codigo).replace(/\s/g, '');
 
@@ -113,13 +128,18 @@
 
   const centavos = n => Math.round((Number(n) || 0) * 100);
   const deCentavos = c => c / 100;
+  // Los mismos formatos se usan en cada tarjeta y durante la animación del total.
+  const dosDecimales = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+  const usd = new Intl.NumberFormat('en-US', dosDecimales);
+  const entero = new Intl.NumberFormat('en-US');
+  const bs = new Intl.NumberFormat('es-VE', dosDecimales);
   function dinero(n) {
     const v = Number(n) || 0;
-    return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return '$' + usd.format(v);
   }
   function dineroPartes(n) {
     const [ent, dec] = (Number(n) || 0).toFixed(2).split('.');
-    return { entero: Number(ent).toLocaleString('en-US'), decimales: dec };
+    return { entero: entero.format(Number(ent)), decimales: dec };
   }
 
   // Lee números en formato venezolano (2,22 / 1.234,56) o inglés (2.22 / 1,234.56)
@@ -151,7 +171,7 @@
 
   // Firma estable de un producto: si el ID se reutiliza para otro artículo,
   // la firma cambia y el carrito lo detecta (evita cruzar productos).
-  const firmaProducto = p => normTexto(p.producto) + '|' + normTexto(p.marca);
+  const firmaProducto = p => normTexto(p.nombreAlmacen || p.producto) + '|' + normTexto(p.marca);
   const claveCodigo = c => normTexto(c).replace(/\s/g, '');
 
   /* ---------- Normalización de productos ---------- */
@@ -165,10 +185,14 @@
       id: Number.isInteger(Number(o.id)) && Number(o.id) > 0 ? Number(o.id) : null,
       codigo: String(o.codigo ?? '').trim(),
       producto,
+      nombreAlmacen: o.nombreAlmacen && o.nombreAlmacen !== producto ? String(o.nombreAlmacen).trim() : undefined,
       marca: String(o.marca ?? '').replace(/\s+/g, ' ').trim(),
       categoria,
       modulo: String(o.modulo ?? '').trim(),
       unidad: String(o.unidad ?? '').trim().toUpperCase().slice(0, 20),
+      unidadAlmacen: o.unidadAlmacen != null && o.unidadAlmacen !== o.unidad
+        ? String(o.unidadAlmacen).trim().toUpperCase().slice(0, 20) : undefined,
+      unidadManual: o.unidadManual === true || undefined,
       sublinea: String(o.sublinea ?? '').replace(/\s+/g, ' ').trim().slice(0, 60),
       precio: isNaN(precio) || precio < 0 ? 0 : Math.round(precio * 100) / 100,
       descuento: limitarDescuento(o.descuento),
@@ -409,7 +433,7 @@
   }
   // Bolívares de un monto en USD, redondeado al céntimo
   const bolivares = (usd, tasa) => Math.round((Number(usd) || 0) * (Number(tasa) || 0) * 100) / 100;
-  const dineroBs = (n) => 'Bs. ' + (Number(n) || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const dineroBs = (n) => 'Bs. ' + bs.format(Number(n) || 0);
   function diasDesde(iso, hoy = hoyISO()) {
     if (!iso) return Infinity;
     const [a, b] = [iso, hoy].map(x => { const [y, m, d] = x.split('-').map(Number); return Date.UTC(y, m - 1, d); });
@@ -453,7 +477,7 @@
   }
   const terminosBusqueda = q => normTexto(q).split(' ').filter(Boolean);
   function textoIndexable(p) {
-    return normTexto([p.producto, p.marca, p.codigo, nombreCategoria(p.categoria), p.sublinea, p.descripcion].join(' '));
+    return normTexto([p.producto, p.nombreAlmacen, p.marca, p.codigo, nombreCategoria(p.categoria), p.sublinea, p.descripcion, nombreUnidad(p.unidad)].join(' '));
   }
 
   /* ---------- Hash git (SHA-1 de blob) para detectar versiones ---------- */
@@ -474,7 +498,7 @@
   }
 
   global.VJ = {
-    TIENDA, CATEGORIAS, categoriaPorSublinea, nombreUnidad, claveModuloCodigo, nombreCategoria, clasificar, normTexto, esc, urlSegura,
+    TIENDA, CATEGORIAS, categoriaPorSublinea, nombreUnidad, unidadDeInventario, claveModuloCodigo, nombreCategoria, clasificar, normTexto, esc, urlSegura,
     centavos, deCentavos, dinero, dineroPartes, parseNumero, parsePorcentaje, limitarDescuento,
     firmaProducto, claveCodigo, normalizarProducto, normalizarInventario,
     normalizarPromociones, estadoPromo, promosActivas, indicePromos, hoyISO,

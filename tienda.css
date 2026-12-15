@@ -268,6 +268,10 @@ input, select, textarea { font-size: 16px; }
   display: grid; gap: 10px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+.grid .tarjeta[data-id] {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 430px;
+}
 .tarjeta {
   background: var(--blanco); border-radius: var(--radio); box-shadow: var(--sombra);
   display: flex; flex-direction: column; overflow: hidden; position: relative; min-width: 0;
@@ -299,7 +303,8 @@ input, select, textarea { font-size: 16px; }
 }
 .meta { font-size: 12px; color: var(--gris); display: flex; gap: 6px; flex-wrap: wrap; }
 .meta .codigo { color: var(--gris-claro); }
-.meta .unidad { background: var(--azul-050); color: var(--azul-700); border-radius: 5px; padding: 0 5px; font-weight: 700; font-size: 11px; }
+.unidad-venta { margin: 0; font-size: 12px; line-height: 1.35; color: var(--gris); overflow-wrap: anywhere; }
+.unidad-venta strong { color: var(--tinta); }
 .precio { display: flex; align-items: flex-start; gap: 1px; color: var(--tinta); margin-top: 2px; }
 .precio .simbolo { font-size: 13px; font-weight: 700; margin-top: 4px; }
 .precio .entero { font-family: var(--fuente-display); font-size: 27px; font-weight: 800; line-height: 1; }
@@ -835,11 +840,6 @@ dialog.consent::backdrop { background: rgba(4, 14, 60, .62); backdrop-filter: bl
    MOVIMIENTO · transiciones más dinámicas (respetan "reducir movimiento")
    ========================================================================= */
 @media (prefers-reduced-motion: no-preference) {
-  /* Las tarjetas entran escalonadas cada vez que cambia el listado */
-  .grid .tarjeta, .fila-scroll .tarjeta { animation: entraTarjeta .46s var(--ease) both; animation-delay: calc(var(--i, 0) * 28ms); }
-  @keyframes entraTarjeta { from { opacity: 0; transform: translateY(14px) scale(.975); } }
-  .linea-pedido.tarjeta-linea { animation: entraLinea .34s var(--ease) both; animation-delay: calc(var(--i, 0) * 30ms); }
-  @keyframes entraLinea { from { opacity: 0; transform: translateX(16px); } }
   /* Hojas con resorte */
   .hoja { transition: transform .42s cubic-bezier(.32, .72, 0, 1), opacity .3s, visibility 0s linear .42s; }
   .hoja.abierta { transition: transform .42s cubic-bezier(.32, .72, 0, 1), opacity .3s, visibility 0s; }

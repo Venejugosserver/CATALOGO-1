@@ -32,6 +32,10 @@ En el proyecto que ya responde en `/exec`, reemplaza `conector.gs` y `Pedidos.gs
 
 Abre `/exec` y comprueba que devuelve la versión **2.3**. En el carrito, introduce el RIF de un perfil autorizado. Debes ver su nombre y asesor y la casilla de confirmación antes de enviar. Si el servidor aún es 2.0 o 2.1, el carrito informa que falta la actualización y ofrece el envío anterior.
 
+### Mejoras de rendimiento en la consulta del RIF
+
+Si ya tienes el conector 2.3, actualiza el archivo de pedidos existente con el contenido de `pedidos-servidor/Pedidos.gs` y publica una nueva versión en la misma implementación. La vista previa se guarda cifrada en Apps Script hasta dos minutos por documento normalizado y versión del maestro. Al activar un maestro diferente se descarta el uso de los resultados anteriores. El registro siempre vuelve a comprobar la asignación del cliente y las existencias. Los maestros antiguos sin índice numérico siguen funcionando. Para incorporar ese índice, vuelve a activar el Excel vigente desde **Inventario → Maestro de clientes**.
+
 ## Recuperar órdenes anteriores
 
 Desde **Inventario → Maestro de clientes → Incorporar histórico de prepedidos**, importa los registros de la pestaña `Prepedidos` en la misma hoja de Google. La importación se puede repetir sin duplicar órdenes. Los registros anteriores que carecen de RIF quedan visibles para administración como **Sin vincular**. En **Modificar o anular** introduce el documento y código correctos para asignarlos; no se deduce una identidad por el nombre. Si el detalle antiguo estaba recortado, se mantiene el importe registrado y se informa de la fila para revisión. Las fuentes antiguas quedan en la hoja original, con sus permisos y su política de conservación. Esta operación cifra la nueva copia y no borra las fuentes.
