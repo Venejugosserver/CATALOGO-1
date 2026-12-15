@@ -11,7 +11,14 @@
 <link rel="apple-touch-icon" href="icono.png">
 <link rel="preload" href="bricolage.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="hanken.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="tienda.css?v=20261211asesoreszona">
+<link rel="stylesheet" href="tienda.css?v=20261215rapido">
+<script defer src="legal.js?v=20261209rif"></script>
+<script defer src="conector.js?v=20261209inv"></script>
+<script defer src="pedido-local.js?v=20261208pv"></script>
+<script defer src="consentimiento.js?v=20261208pv"></script>
+<script defer src="comun.js?v=20261215rapido"></script>
+<script defer src="contacto-zona.js?v=20261215rapido"></script>
+<script defer src="tienda.js?v=20261215rapido"></script>
 </head>
 <body class="entra">
 <a class="saltar" href="#catalogo">Saltar al catálogo</a>
@@ -101,6 +108,7 @@
       </div>
       <div class="barra-resultados">
         <span class="total" id="totalResultados" aria-live="polite">Cargando…</span>
+        <span class="total" id="estadoStock" role="status" hidden></span>
         <span class="tasa-chip" id="tasaChip" hidden></span>
         <div class="barra-acciones">
           <button class="btn-filtros" id="abrirFiltros" type="button">
@@ -173,12 +181,5 @@
 <div class="pedido-captura" id="pedidoCaptura" aria-hidden="true"></div>
 <div class="aviso-flotante" id="avisoFlotante" role="status" aria-live="polite"></div>
 
-<script src="legal.js?v=20261209rif"></script>
-<script src="conector.js?v=20261209inv"></script>
-<script src="pedido-local.js?v=20261208pv"></script>
-<script src="consentimiento.js?v=20261208pv"></script>
-<script src="comun.js?v=20261211sectores"></script>
-<script src="contacto-zona.js?v=20261211asesoreszona"></script>
-<script src="tienda.js?v=20261211asesoreszona"></script>
 </body>
 </html>

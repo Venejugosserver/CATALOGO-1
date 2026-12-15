@@ -15,7 +15,7 @@
   const reducirMov = matchMedia('(prefers-reduced-motion: reduce)');
 
   /* ---------- Estado ---------- */
-  let productos = [];
+  let productos = [], stockPendiente = false;
   const porId = new Map();
   const textoBusq = new Map();
   let promos = [];
@@ -38,11 +38,18 @@
   }
 
   function aplicarStockEnVivo(mapa) {
-    if (!mapa || typeof mapa !== 'object') return;
+    const cambios = new Set();
+    let cambiaDisponibilidad = false;
+    if (!mapa || typeof mapa !== 'object') return { cambios, cambiaDisponibilidad };
     for (const [idTxt, cant] of Object.entries(mapa)) {
       const p = porId.get(Number(idTxt)), n = Number(cant);
-      if (p && Number.isFinite(n) && n >= 0) p.stock = Math.floor(n);
+      if (p && Number.isFinite(n) && n >= 0 && p.stock !== Math.floor(n)) {
+        if ((p.stock > 0) !== (Math.floor(n) > 0)) cambiaDisponibilidad = true;
+        p.stock = Math.floor(n);
+        cambios.add(p.id);
+      }
     }
+    return { cambios, cambiaDisponibilidad };
   }
   async function refrescarStockEnVivo() {
     if (!VJ.urlConector()) return;
@@ -52,14 +59,12 @@
     } catch (e) { /* mantiene el stock local si el conector no responde */ }
   }
   async function cargarDatos() {
-    const pStock = VJ.urlConector() ? VJ.conector('pv.stock', {}, 12000) : Promise.resolve(null);
-    const [rp, rpr, resp, rven, rtasa, rstock] = await Promise.allSettled([cargarJSON(TIENDA.archivoProductos), cargarJSON(TIENDA.archivoPromociones), cargarJSON(TIENDA.archivoEspeciales), cargarJSON(TIENDA.archivoVendedores), cargarJSON(TIENDA.archivoTasa), pStock]);
+    const [rp, rpr, resp, rven, rtasa] = await Promise.allSettled([cargarJSON(TIENDA.archivoProductos), cargarJSON(TIENDA.archivoPromociones), cargarJSON(TIENDA.archivoEspeciales), cargarJSON(TIENDA.archivoVendedores), cargarJSON(TIENDA.archivoTasa)]);
     if (rp.status !== 'fulfilled') throw rp.reason;
     const { productos: lista } = VJ.normalizarInventario(rp.value.data);
     productos = lista;
     porId.clear(); textoBusq.clear();
     for (const p of productos) { porId.set(p.id, p); textoBusq.set(p.id, VJ.textoIndexable(p)); }
-    if (rstock.status === 'fulfilled' && rstock.value && rstock.value.stock) aplicarStockEnVivo(rstock.value.stock);
     promos = rpr.status === 'fulfilled' ? VJ.normalizarPromociones(rpr.value.data) : [];
     especiales = resp.status === 'fulfilled' ? VJ.normalizarEspeciales(resp.value.data).filter(e => porId.has(e.producto)) : [];
     vendedores = rven.status === 'fulfilled' ? VJ.normalizarVendedores(rven.value.data).filter(v => v.activo && v.hash && v.sal) : [];
@@ -145,9 +150,10 @@
     });
   }
 
+  const compararNombre = new Intl.Collator('es').compare;
   function ordenar(lista) {
     const o = estado.orden;
-    const nom = (a, b) => a.producto.localeCompare(b.producto, 'es');
+    const nom = (a, b) => compararNombre(a.producto, b.producto);
     const pf = id => precios.get(id);
     const cmp = {
       'precio-asc': (a, b) => pf(a.id).final - pf(b.id).final || nom(a, b),
@@ -160,6 +166,7 @@
     if (cmp) return lista.sort(cmp);
     // Relevancia: disponibles → destacados → con descuento → coincidencia al inicio del nombre → A-Z
     const terms = VJ.terminosBusqueda(estado.q);
+    const codigoBuscado = VJ.claveCodigo(estado.q);
     const puntos = p => {
       let s = 0;
       if (p.stock > 0) s += 1000;
@@ -170,7 +177,7 @@
         if (n.startsWith(terms[0])) s += 120;
         else if (n.includes(' ' + terms[0])) s += 60;
         if (VJ.normTexto(p.marca).startsWith(terms[0])) s += 40;
-        if (p.codigo && VJ.claveCodigo(p.codigo) === VJ.claveCodigo(estado.q)) s += 2000;
+        if (p.codigo && VJ.claveCodigo(p.codigo) === codigoBuscado) s += 2000;
       }
       return s;
     };
@@ -210,11 +217,11 @@
     <button class="btn-agregar" data-accion="agregar">${agregarTexto}</button>`;
   }
 
-  function tarjetaHTML(p, i = 0) {
+  function tarjetaHTML(p) {
     const pr = precios.get(p.id);
     const st = VJ.estadoStock(p.stock);
     const enCarrito = pedido.items[p.id] ? pedido.items[p.id].q : 0;
-    return `<article style="--i:${Math.min(i, 23)}" class="tarjeta${p.precio > 0 && pr.descuento ? ' con-descuento' : ''}${p.stock <= 0 ? ' agotado' : ''}" data-id="${p.id}">
+    return `<article class="tarjeta${p.precio > 0 && pr.descuento ? ' con-descuento' : ''}${p.stock <= 0 ? ' agotado' : ''}" data-id="${p.id}">
       <button class="foto" data-accion="ver" aria-label="Ver detalle de ${esc(p.producto)}">
         ${p.precio > 0 && pr.descuento ? `<span class="insignia-desc">-${pr.descuento}%</span>` : ''}
         ${p.destacado ? '<span class="insignia-dest">Destacado</span>' : ''}
@@ -222,7 +229,8 @@
       </button>
       <div class="cuerpo">
         <button class="nombre" data-accion="ver">${esc(p.producto)}</button>
-        <div class="meta"><span>${esc(p.marca)}</span>${p.unidad ? `<span class="unidad">${esc(VJ.nombreUnidad(p.unidad))}</span>` : ''}${p.codigo ? `<span class="codigo">Cód. ${esc(p.codigo)}</span>` : ''}</div>
+        <div class="meta"><span>${esc(p.marca)}</span>${p.codigo ? `<span class="codigo">Cód. ${esc(p.codigo)}</span>` : ''}</div>
+        <p class="unidad-venta">${p.unidad ? `Se vende por <strong>${esc(VJ.nombreUnidad(p.unidad))}</strong>` : 'Unidad de venta por confirmar'}</p>
         ${p.precio > 0 ? `${precioHTML(pr.final)}
           ${tasa ? `<div class="bs">${enBs(pr.final)}</div>` : ''}
           ${pr.descuento ? `<div class="antes">Antes <s>${dinero(pr.base)}</s><span class="sep"> · </span><span class="ahorro">Ahorras ${dinero(pr.ahorro)}</span></div>` : ''}` : precioPendienteHTML}
@@ -316,7 +324,7 @@
     const sec = $('#seccionEspeciales');
     const lista = hayFiltros() ? [] : especialesVisibles();
     if (!lista.length) { sec.hidden = true; espClave = ''; return; }
-    const clave = lista.map(x => x.e.id + ':' + precios.get(x.p.id).finalC).join('|');
+    const clave = (tasa?.tasa || 0) + '|' + lista.map(x => x.e.id + ':' + precios.get(x.p.id).finalC).join('|');
     if (clave === espClave && !sec.hidden) return; // ya está en pantalla: no reinicia la rotación
     espClave = clave; sec.hidden = false;
     $('#espPista').innerHTML = lista.map(({ e, p }, i) => {
@@ -386,7 +394,7 @@
     $('#tituloOfertas').textContent = titulo;
     $('#verOfertas').dataset.modo = titulo === 'Destacados' ? 'destacados' : 'ofertas';
     $('#verOfertas').hidden = titulo === 'Destacados';
-    $('#filaOfertas').innerHTML = lista.map((p, i) => tarjetaHTML(p, i)).join('');
+    $('#filaOfertas').innerHTML = lista.map(tarjetaHTML).join('');
   }
 
   /* ---------- Filtros ---------- */
@@ -474,7 +482,7 @@
       : 'Sin resultados';
     const grid = $('#grid');
     grid.setAttribute('aria-busy', 'false');
-    grid.innerHTML = total ? pagina.map((p, i) => tarjetaHTML(p, i)).join('')
+    grid.innerHTML = total ? pagina.map(tarjetaHTML).join('')
       : `<div class="vacio" style="grid-column:1/-1"><h3>No encontramos productos con esos filtros</h3><p>Prueba con otra palabra, revisa la ortografía o quita algún filtro.</p><button class="btn btn-azul" data-limpiar>Ver todos los productos</button></div>`;
     renderPaginacion(paginas);
   }
@@ -497,21 +505,35 @@
   }
 
   function render(opts = {}) {
-    renderCategorias();
-    renderPromos();
-    renderEspeciales();
-    renderOfertas();
-    renderFiltros();
+    if (!opts.soloResultados) {
+      renderCategorias();
+      renderPromos();
+      renderEspeciales();
+      renderOfertas();
+    }
+    if (mqEscritorio.matches || $('#hojaFiltros').classList.contains('abierta')) renderFiltros();
     renderChips();
     renderListado();
     escribirURL(opts.push);
     if (opts.scroll) $('#catalogo').scrollIntoView({ behavior: reducirMov.matches ? 'auto' : 'smooth', block: 'start' });
   }
-  const aplicar = (cambios, opts = { scroll: false }) => { Object.assign(estado, cambios); if (!('pag' in cambios)) estado.pag = 1; render(opts); };
+  function aplicar(cambios, opts = {}) {
+    const soloBusqueda = Object.keys(cambios).length === 1 && 'q' in cambios;
+    const ocultos = hayFiltros();
+    Object.assign(estado, cambios);
+    if (!('pag' in cambios)) estado.pag = 1;
+    // La barra de categorías y los carruseles no cambian entre dos búsquedas.
+    render({ ...opts, soloResultados: soloBusqueda && ocultos && hayFiltros() });
+  }
 
   /* ---------- Detalle ---------- */
   function abrirDetalle(id) {
     const p = porId.get(id); if (!p) return;
+    pintarDetalle(p);
+    abrirHoja('#hojaDetalle');
+    const u = new URL(location.href); u.searchParams.set('p', id); history.replaceState(null, '', u);
+  }
+  function pintarDetalle(p) {
     const pr = precios.get(p.id), st = VJ.estadoStock(p.stock);
     const fotos = [p.imagen, ...p.galeria].map(u => VJ.urlSegura(u)).filter(Boolean);
     const promoTxt = pr.promo && pr.fuente === 'promo' ? `<span class="promo-nota">${esc(pr.promo.especial ? 'Descuento especial: ' + pr.promo.descripcion : (pr.promo.titulo || 'Promoción'))}${pr.promo.hasta ? ' · hasta el ' + esc(fechaCorta(pr.promo.hasta)) : ''}</span>` : '';
@@ -532,19 +554,17 @@
             ${pr.descuento ? `<div class="antes">Precio regular <s>${dinero(pr.base)}</s> · <span class="ahorro">Ahorras ${dinero(pr.ahorro)}</span></div>` : ''}
             ${promoTxt}` : precioPendienteHTML}
           </div>
-          <div class="stock ${st.clase}" style="margin-top:10px;font-size:14px">${st.texto}${p.stock > 0 ? ` · ${p.stock.toLocaleString('es-VE')} unidades` : ''}</div>
+          <div class="stock ${st.clase}" style="margin-top:10px;font-size:14px">${st.texto}${p.stock > 0 ? ` · Existencias: ${p.stock.toLocaleString('es-VE')}` : ''}</div>
           <div class="acciones" style="margin-top:14px">${controlesCompra(p, true)}</div>
           <dl class="ficha">
             ${p.codigo ? `<dt>Código</dt><dd>${esc(p.codigo)}</dd>` : ''}
             <dt>Marca</dt><dd>${esc(p.marca || '—')}</dd>
             <dt>Categoría</dt><dd>${esc(nombreCategoria(p.categoria))}${p.sublinea ? ' · ' + esc(p.sublinea) : ''}</dd>
-            ${p.unidad ? `<dt>Se vende por</dt><dd>${esc(VJ.nombreUnidad(p.unidad))}</dd>` : ''}
+            <dt>Unidad de venta</dt><dd>${esc(VJ.nombreUnidad(p.unidad) || 'Por confirmar')}</dd>
           </dl>
           ${p.descripcion ? `<p class="descripcion">${esc(p.descripcion)}</p>` : ''}
         </div>
       </div>`;
-    abrirHoja('#hojaDetalle');
-    const u = new URL(location.href); u.searchParams.set('p', p.id); history.replaceState(null, '', u);
   }
 
   /* ---------- Pedido (carrito) ---------- */
@@ -616,7 +636,10 @@
   let envioAnterior = false;
   let resultadoRif = null, consultaRif = null, confirmacionRif = '';
   const rifActual = () => String(pedido.cliente.documento || '').toUpperCase().replace(/[.\s-]/g, '');
-  function limpiarRif() {
+  let esperaRif, ultimoPerfilRif = null;
+  function limpiarRif(editando = false) {
+    clearTimeout(esperaRif);
+    if (!editando) ultimoPerfilRif = null;
     const cobertura = $('#contenidoCarrito .cobertura-prepedido');
     if (cobertura) cobertura.hidden = false;
     resultadoRif = null;
@@ -629,7 +652,9 @@
   function habilitarEnvioRif() {
     const boton = $('[data-vendedor="registrar"]');
     const perfil = perfilRifActual();
-    if (boton && !envioAnterior) boton.disabled = registrando || !perfil?.habilitado || confirmacionRif !== perfil.confirmacion;
+    if (!boton) return;
+    boton.disabled = stockPendiente || registrando || (!envioAnterior && (!perfil?.habilitado || confirmacionRif !== perfil.confirmacion));
+    boton.textContent = stockPendiente ? 'Actualizando existencias…' : 'Enviar pedido al vendedor';
   }
   function presentarPerfilRif(salida, perfil) {
     const cobertura = $('#contenidoCarrito .cobertura-prepedido');
@@ -657,6 +682,7 @@
     habilitarEnvioRif();
   }
   async function buscarPorRif() {
+    clearTimeout(esperaRif);
     const salida = $('#perfilMaestro'), rif = rifActual();
     if (!salida || envioAnterior) return;
     habilitarEnvioRif();
@@ -664,16 +690,22 @@
       salida.textContent = rif ? 'Escribe todos los dígitos del RIF. La letra inicial es opcional.' : '';
       return;
     }
+    // Solo el último resultado en esta pestaña. Cambiar de RIF exige confirmar
+    // de nuevo al vendedor, y el registro valida la asignación en el servidor.
+    if (!resultadoRif && ultimoPerfilRif?.rif === rif && Date.now() < ultimoPerfilRif.hasta)
+      resultadoRif = ultimoPerfilRif;
     if (perfilRifActual()) { presentarPerfilRif(salida, resultadoRif.perfil); return; }
+    if (consultaRif?.rif === rif && consultaRif.salida === salida) return;
     salida.textContent = 'Buscando el cliente en el maestro…';
     if (consultaRif?.rif !== rif)
       consultaRif = { rif, promesa: VJ.conector('pv.perfilRif', { documento: rif }) };
     const consulta = consultaRif;
+    consulta.salida = salida;
     const vigente = () => salida.isConnected && !envioAnterior && consulta === consultaRif && rif === rifActual();
     try {
       const { perfil } = await consulta.promesa;
       if (!vigente()) return;
-      resultadoRif = { rif, perfil };
+      resultadoRif = ultimoPerfilRif = { rif, perfil, hasta: Date.now() + 30000 };
       presentarPerfilRif(salida, perfil);
     } catch (err) {
       if (!vigente()) return;
@@ -704,7 +736,11 @@
       if (consultaRif === consulta && salida.isConnected) consultaRif = null;
     }
   }
-  const buscarRifAlEscribir = VJ.debounce(buscarPorRif, 400);
+  function programarConsultaRif(inmediata) {
+    clearTimeout(esperaRif);
+    if (inmediata || ultimoPerfilRif?.rif === rifActual()) buscarPorRif();
+    else esperaRif = setTimeout(buscarPorRif, 220);
+  }
   function guardarPedido() {
     const vacio = !pedido.registro && !Object.keys(pedido.items).length && !Object.values(pedido.cliente).some(Boolean) && !pedido.descPedido;
     return PVLocal.guardar('carrito', vacio ? null : pedido).then(() => {
@@ -747,12 +783,14 @@
         avisosPedido.push(`“${it.nombre || 'Un producto'}” ya no está en el catálogo y se quitó del pedido.`);
         delete pedido.items[idTxt]; continue;
       }
-      if (p.stock <= 0) { avisosPedido.push(`“${p.producto}” se agotó y se quitó del pedido.`); delete pedido.items[idTxt]; continue; }
+      // Un borrador guardado puede tener más existencias en vivo que en el
+      // archivo publicado. Esperar la respuesta antes de recortarlo o borrarlo.
+      if (!stockPendiente && p.stock <= 0) { avisosPedido.push(`“${p.producto}” se agotó y se quitó del pedido.`); delete pedido.items[idTxt]; continue; }
       if (p.precio <= 0) {
         avisosPedido.push(`“${p.producto}” tiene precio pendiente y se quitó del pedido.`);
         delete pedido.items[idTxt]; continue;
       }
-      if (it.q > p.stock) { avisosPedido.push(`Solo quedan ${p.stock} de “${p.producto}”; ajustamos la cantidad.`); it.q = p.stock; }
+      if (!stockPendiente && it.q > p.stock) { avisosPedido.push(`Solo quedan ${p.stock} de “${p.producto}”; ajustamos la cantidad.`); it.q = p.stock; }
       const actual = precios.get(p.id).finalC;
       if (it.precioC != null && it.precioC !== actual) avisosPedido.push(`El precio de “${p.producto}” cambió a ${dinero(actual / 100)}.`);
       it.precioC = actual; it.firma = VJ.firmaProducto(p); it.nombre = p.producto;
@@ -901,7 +939,7 @@
     $('#pieCarrito').innerHTML = resumenHTML(r) + botonesHTML(true);
     animarTotales();
   }
-  function renderCarrito() {
+  function renderCarrito(conservarCampos = false) {
     if (pedido.registro) {
       $('#irAlResumen').hidden = false;
       renderCarritoRegistrado(); return;
@@ -917,21 +955,24 @@
     const bloqueado = !vendedorDesbloqueado;
     const descuentosAbiertos = cuerpo.querySelector('.acceso-descuentos')?.open;
     const cobertura = cuerpo.querySelector('.cobertura-prepedido');
+    const fichaAnterior = conservarCampos && cuerpo.querySelector('.cliente-prepedido');
+    const accesoAnterior = conservarCampos && cuerpo.querySelector('.acceso-descuentos');
+    const foco = document.activeElement;
     const fichaCliente = `
       <div class="cliente-prepedido"><h3>Datos del cliente</h3>
         ${envioAnterior ? `<button type="button" class="enlace" id="volverConsultaRif">Volver a la consulta por RIF</button>
         <label class="campo"><span>Vendedor asignado</span><select data-cliente="asesor" disabled><option value="">Cargando vendedores…</option></select></label>
         <label class="campo"><span>Código del cliente</span><input data-cliente="codigo" maxlength="100" value="${esc(pedido.cliente.codigo || '')}" autocomplete="off"></label>
-        ` : ''}<label class="campo"><span>${envioAnterior ? 'RIF o cédula del cliente' : 'RIF del cliente'}</span><input data-cliente="documento" maxlength="30" value="${esc(pedido.cliente.documento || '')}" placeholder="${envioAnterior ? 'Documento registrado en el maestro' : 'RIF con o sin letra inicial'}" autocomplete="off"></label>
+        ` : ''}<label class="campo"><span>${envioAnterior ? 'RIF o cédula del cliente' : 'RIF del cliente'}</span><input data-cliente="documento" enterkeyhint="search" autocapitalize="characters" maxlength="30" value="${esc(pedido.cliente.documento || '')}" placeholder="${envioAnterior ? 'Documento registrado en el maestro' : 'RIF con o sin letra inicial'}" autocomplete="off"></label>
         <div id="perfilMaestro" role="status"></div>
         <p class="nota">${AVISO_DOCUMENTO}</p>
         <div id="estadoEnvioPV" role="status" aria-live="polite"></div>
         <div class="cobertura-prepedido"><div class="alta-selector"></div><a href="alta-cliente.html" class="enlace" target="_blank" rel="noopener noreferrer">Abrir en otra pestaña</a></div>
       </div>`;
-    cuerpo.innerHTML = avisos + fichaCliente + (bloqueado ? `<details class="acceso-descuentos" ${descuentosAbiertos ? 'open' : ''}><summary>Descuentos del vendedor</summary>${cajaVendedor()}</details>` : cajaVendedor()) + `<h3 class="titulo-lineas">Productos (${lineas.length})</h3>` + lineas.map(({ p, q, it }, i) => {
+    cuerpo.innerHTML = avisos + fichaCliente + (bloqueado ? `<details class="acceso-descuentos" ${descuentosAbiertos ? 'open' : ''}><summary>Descuentos del vendedor</summary>${cajaVendedor()}</details>` : cajaVendedor()) + `<h3 class="titulo-lineas">Productos (${lineas.length})</h3>` + lineas.map(({ p, q, it }) => {
       const { pr, dv, unitC } = precioLinea(p, it);
       const conDesc = pr.descuento || dv;
-      return `<div class="linea-pedido tarjeta-linea" style="--i:${Math.min(i, 12)}" data-id="${p.id}">
+      return `<div class="linea-pedido tarjeta-linea" data-id="${p.id}">
         <div class="cab-linea">
           <div class="mini">${imagenHTML(p, p.imagen)}</div>
           <div><div class="n">${esc(p.producto)}</div>
@@ -955,8 +996,11 @@
       </div>`;
     }).join('');
     const nuevaCobertura = cuerpo.querySelector('.cobertura-prepedido');
-    if (cobertura) nuevaCobertura.replaceWith(cobertura);
+    if (fichaAnterior) cuerpo.querySelector('.cliente-prepedido').replaceWith(fichaAnterior);
+    else if (cobertura) nuevaCobertura.replaceWith(cobertura);
     else VJContactoZona.montar(nuevaCobertura.querySelector('.alta-selector'));
+    if (accesoAnterior) cuerpo.querySelector('.acceso-descuentos')?.replaceWith(accesoAnterior);
+    if (conservarCampos && cuerpo.contains(foco)) foco.focus({ preventScroll: true });
     const bloq = !vendedorDesbloqueado;
     const tope = vendedorDesbloqueado ? vendedorDesbloqueado.maxDescuento : TIENDA.topeClavePanel;
     const ajuste = `<div ${bloq && !pedido.descPedido ? 'hidden' : ''} class="desc-pedido${bloq ? ' bloqueado' : ''}">
@@ -964,7 +1008,9 @@
         <span class="dv-pct${bloq ? ' bloqueado' : ''}"><input type="text" inputmode="decimal" id="descPedido" data-desc-pedido value="${pedido.descPedido > 0 ? pedido.descPedido : ''}" placeholder="0" ${bloq ? 'readonly' : ''}>%</span>
       </div>`;
     pie.innerHTML = resumenHTML(snapshotPedido(), ajuste) + botonesHTML(false);
-    if (envioAnterior) {
+    if (fichaAnterior) habilitarEnvioRif();
+    else if (envioAnterior) {
+      habilitarEnvioRif();
       $('#volverConsultaRif').onclick = () => { envioAnterior = false; limpiarRif(); renderCarrito(); };
       prepararPerfil();
     } else buscarPorRif();
@@ -1001,7 +1047,7 @@
     });
   }
   async function registrarPrepedido() {
-    if (registrando || pedido.registro) return;
+    if (stockPendiente || registrando || pedido.registro) return;
     const sn = snapshotPedido(), c = sn.cliente;
     if (!sn.lineas.length) return;
     const estado = $('#estadoEnvioPV');
@@ -1205,7 +1251,7 @@
     }
     h.classList.add('abierta'); $('#velo').classList.add('abierto');
     document.body.style.overflow = 'hidden';
-    setTimeout(() => { const f = h.querySelector('.btn-cerrar'); f && f.focus({ preventScroll: true }); }, 60);
+    h.querySelector('.btn-cerrar')?.focus({ preventScroll: true });
   }
   function cerrarHojas() {
     const detalleAbierto = $('#hojaDetalle').classList.contains('abierta');
@@ -1228,8 +1274,13 @@
   function eventos() {
     // Búsqueda
     const buscar = $('#buscar');
-    buscar.value = estado.q;
-    const alBuscar = VJ.debounce(() => aplicar({ q: buscar.value.trim() }), 220);
+    if (buscar.value && buscar.value.trim() !== estado.q) {
+      estado.q = buscar.value.trim(); estado.pag = 1;
+    } else buscar.value = estado.q;
+    const alBuscar = VJ.debounce(() => {
+      const q = buscar.value.trim();
+      if (q !== estado.q) aplicar({ q });
+    }, 100);
     buscar.addEventListener('input', alBuscar);
     $('#formBuscar').addEventListener('submit', e => { e.preventDefault(); aplicar({ q: buscar.value.trim() }, { scroll: true }); buscar.blur(); });
     $('#buscarCategoria').addEventListener('change', e => aplicar({ cat: e.target.value, ofertas: false, promo: '' }));
@@ -1381,15 +1432,20 @@
         t.parentElement.querySelectorAll('[data-marca-nombre]').forEach(l => { l.hidden = q && !l.dataset.marcaNombre.includes(q); });
       }
       if (t.matches('[data-cliente]') && !pedido.registro) {
+        const previo = rifActual();
         pedido.cliente[t.dataset.cliente] = t.value;
-        perfilActivo = null; limpiarRif(); pedido.intento = null;
+        if (!envioAnterior && previo === rifActual()) return;
+        perfilActivo = null; limpiarRif(true); pedido.intento = null;
         t.classList.remove('requerido');
         if ($('#perfilMaestro')) $('#perfilMaestro').textContent = '';
         guardarPedido();
-        if (envioAnterior) consultarPerfilAlEscribir(); else { habilitarEnvioRif(); buscarRifAlEscribir(); }
+        if (envioAnterior) consultarPerfilAlEscribir(); else { habilitarEnvioRif(); programarConsultaRif(e.inputType === 'insertFromPaste' || e.inputType === 'insertReplacementText'); }
       }
     });
     document.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !envioAnterior && e.target.matches('[data-cliente="documento"]')) {
+        e.preventDefault(); buscarPorRif(); return;
+      }
       if (e.key === 'Enter' && e.target.id === 'responsableDesc') { e.preventDefault(); const k = $('#claveVendedor'); k && k.focus(); return; }
       if (e.key === 'Enter' && e.target.id === 'claveVendedor') { e.preventDefault(); desbloquearVendedor(); return; }
       if (e.key === 'Enter' && e.target.matches('[data-linea="dv"], [data-desc-pedido]')) { e.target.blur(); return; }
@@ -1482,30 +1538,104 @@
     });
   }
 
+  // Si el orden y la disponibilidad no cambian, conservar fotos, foco y filtros.
+  function actualizarCantidadesVisibles() {
+    for (const fila of document.querySelectorAll('.tarjeta[data-id], .detalle[data-id]')) {
+      const p = porId.get(Number(fila.dataset.id)), campo = fila.querySelector('.cantidad input');
+      if (!campo || !p) continue;
+      const st = VJ.estadoStock(p.stock), etiqueta = fila.querySelector('.stock');
+      const enPedido = pedido.items[p.id]?.q;
+      etiqueta.className = 'stock ' + st.clase;
+      etiqueta.textContent = st.texto + (fila.classList.contains('detalle')
+        ? ' · Existencias: ' + p.stock.toLocaleString('es-VE')
+        : enPedido ? ' · ' + enPedido + ' en tu pedido' : '');
+      campo.max = p.stock;
+      if (Number(campo.value) > p.stock) campo.value = p.stock;
+    }
+  }
+
+  // Los precios en Bs y la disponibilidad pueden cambiar mientras se escribe.
+  // No navegar, cerrar la ficha ni restablecer las cantidades seleccionadas.
+  function actualizarPreciosYStock() {
+    const cantidades = new Map();
+    const selector = '#grid .cantidad input, #filaOfertas .cantidad input, #contenidoDetalle .cantidad input';
+    const clave = campo => campo.closest('[id]').id + ':' + campo.closest('[data-id]').dataset.id;
+    for (const campo of document.querySelectorAll(selector)) cantidades.set(clave(campo), campo.value);
+    const activo = document.activeElement.matches(selector) ? clave(document.activeElement) : null;
+    renderEspeciales();
+    renderOfertas();
+    if (estado.disp && (mqEscritorio.matches || $('#hojaFiltros').classList.contains('abierta'))) renderFiltros();
+    renderListado();
+    const detalle = $('#hojaDetalle.abierta .detalle');
+    if (detalle) pintarDetalle(porId.get(Number(detalle.dataset.id)));
+    for (const campo of document.querySelectorAll(selector)) {
+      const id = clave(campo);
+      if (cantidades.has(id)) campo.value = Math.max(1, Math.min(Number(campo.max), Number(cantidades.get(id)) || 1));
+      if (id === activo) campo.focus({ preventScroll: true });
+    }
+  }
+
   /* ---------- Inicio ---------- */
   (async function iniciar() {
     $('#nombreTienda').textContent = $('#pieNombre').textContent = TIENDA.nombre;
     $('#sloganTienda').textContent = $('#pieSlogan').textContent = TIENDA.slogan;
     $('#grid').innerHTML = esqueleto(12);
     const abrirP = leerURL();
-    await cargarPedido();
-    eventos();
+    const formulario = $('#formBuscar');
+    const esperarCatalogo = e => e.preventDefault();
+    formulario.addEventListener('submit', esperarCatalogo);
+    if (!$('#buscar').value) $('#buscar').value = estado.q;
+    // La primera pantalla depende del catálogo publicado. La actualización remota
+    // corre en paralelo y se aplica antes de permitir el envío de un pedido.
+    stockPendiente = !!VJ.urlConector();
+    const stockRemoto = stockPendiente
+      ? VJ.conector('pv.stock', {}, 12000).then(r => r.stock).catch(() => null) : null;
+    $('#abrirCarrito').disabled = true;
+    const borrador = cargarPedido();
     try {
-      await cargarDatos();
+      await Promise.all([borrador, cargarDatos()]);
     } catch (e) {
+      formulario.removeEventListener('submit', esperarCatalogo);
+      eventos();
       console.error(e);
       $('#grid').innerHTML = `<div class="vacio" style="grid-column:1/-1"><h3>No se pudo cargar el catálogo</h3><p>Revisa tu conexión y recarga la página. Si el problema continúa, verifica que el archivo ${esc(TIENDA.archivoProductos)} exista en el repositorio.</p><button class="btn btn-azul" data-recargar>Recargar</button></div>`;
       $('#totalResultados').textContent = 'Sin datos';
       return;
     }
+    formulario.removeEventListener('submit', esperarCatalogo);
+    eventos();
+    $('#abrirCarrito').disabled = false;
     reconciliarPedido();
+    if (stockPendiente) {
+      const indicador = $('#estadoStock');
+      indicador.hidden = false;
+      indicador.textContent = 'Actualizando existencias…';
+      stockRemoto.then(mapa => {
+        stockPendiente = false;
+        indicador.hidden = !!mapa;
+        indicador.textContent = mapa ? '' : 'Stock del catálogo. Se verificará al enviar.';
+        const { cambios, cambiaDisponibilidad } = aplicarStockEnVivo(mapa);
+        const afectaPedido = !pedido.registro && Object.entries(pedido.items).some(([id, it]) =>
+          cambios.has(Number(id)) || it.q > porId.get(Number(id))?.stock);
+        if (afectaPedido) {
+          reconciliarPedido();
+          actualizarContador();
+          if ($('#hojaCarrito').classList.contains('abierta')) renderCarrito(true);
+        }
+        if (cambios.size || afectaPedido) {
+          if (cambiaDisponibilidad || estado.orden === 'stock-desc') actualizarPreciosYStock();
+          else actualizarCantidadesVisibles();
+        }
+        habilitarEnvioRif();
+      });
+    }
 
     // Si el panel aún no publicó la tasa de hoy, se consulta la oficial en vivo
     if (!tasa || VJ.diasDesde(tasa.fecha) > 0) VJ.consultarTasaEnVivo().then(x => {
       if (!x || (tasa && x.fecha && tasa.fecha && x.fecha <= tasa.fecha)) return;
       tasa = VJ.normalizarTasa({ tasa: x.tasa, fecha: x.fecha || VJ.hoyISO(), fuente: x.fuente }); tasaEnVivo = true;
-      mostrarTasa(); render();
-      if ($('#hojaCarrito').classList.contains('abierta')) renderCarrito();
+      mostrarTasa(); actualizarPreciosYStock();
+      if (!registrando && !pedido.registro && $('#hojaCarrito').classList.contains('abierta')) renderCarrito(true);
     });
     render();
     actualizarContador();

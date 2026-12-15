@@ -325,6 +325,31 @@ if (require.main === module)
   });
 
 if (require.main === module)
+  test('El perfil se reutiliza cifrado por maestro y por tipo de búsqueda, sin ocultar una reasignación', () => {
+    const { call, admin, ctx, memoria } = entorno();
+    const importar = asesor => call({ accion: 'pv.maestro', token: admin,
+      filas: [{ documento: 'V000001234', codigo: 'SECRETO', nombre: 'Comercial de prueba', zona: 'Norte', asesor }] });
+    const buscar = documento => call({ accion: 'pv.perfilRif', documento }).perfil;
+    importar('Asesor uno');
+    const original = ctx.pvClientePorRif;
+    let lecturas = 0;
+    ctx.pvClientePorRif = rif => { lecturas++; return original(rif); };
+    const perfil = buscar('V000001234');
+    assert.deepEqual(buscar('v-00000123-4'), perfil);
+    assert.equal(lecturas, 1);
+    const entradas = [...memoria].filter(([k]) => k.startsWith('vistaRif1|'));
+    assert.equal(entradas.length, 1);
+    assert.doesNotMatch(JSON.stringify(entradas), /000001234|SECRETO|Comercial de prueba|Asesor uno/);
+    memoria.set(entradas[0][0], 'corrupto');
+    assert.deepEqual(buscar('V000001234'), perfil);
+    assert.deepEqual(buscar('000001234'), perfil);
+    assert.equal(lecturas, 3);
+    importar('Asesor dos');
+    assert.equal(buscar('000001234').asesor, 'Asesor dos');
+    assert.equal(lecturas, 4);
+  });
+
+if (require.main === module)
   test('RIF exacto sin código de cliente, confirmación del asesor y reasignación del maestro', () => {
     const { call, admin, ctx } = entorno();
     const c = { documento: 'J-00000001-0', codigo: 'PRIVADO', nombre: 'Cliente de prueba',

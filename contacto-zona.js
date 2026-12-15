@@ -206,6 +206,12 @@
         ofrecerContactoGeneral(salida);
       }
     }
+    // No competir con la consulta del RIF de un cliente ya registrado.
+    if (raiz.closest('.cobertura-prepedido')) {
+      estado.textContent = '';
+      campo.addEventListener('focus', cargarZonas, { once: true });
+      return;
+    }
     return cargarZonas();
   }
   window.VJContactoZona = { montar };

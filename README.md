@@ -104,6 +104,14 @@ El token se guarda solo en ese navegador (y se borra al cerrar la pestaña, salv
 - **Importar Excel:** detecta solas las columnas aunque el encabezado no esté en la fila 1. Empareja cada fila por **ID → código → nombre + marca**, así no se pierden fotos ni se cruzan productos. Muestra antes de aplicar: cuántos cambian, precios que suben/bajan, filas repetidas y errores con su número de fila real. Modos: *Actualizar y agregar*, *Solo precios y stock*, *Reemplazar lista completa*.
 - **Descargar catálogo en Excel:** edítalo y vuelve a subirlo (incluye la columna ID, que es la forma más segura de emparejar).
 
+### Nombre comercial, descripción y unidad de venta
+
+En **Inventario → Productos → Editar**, el nombre de almacén identifica el artículo en las cargas. El nombre comercial opcional se muestra en el catálogo, en el carrito y en los pedidos nuevos. La descripción aparece en el detalle. El campo **Unidad de venta** admite tanto las opciones sugeridas como una presentación escrita por el operador. El filtro **Sin unidad de venta** reúne las fichas pendientes de completar.
+
+En las cargas de inventario, las bebidas conservan la medida del archivo y los chocolates y galletas Nestlé, incluidos los de Savoy, se muestran como **Bulto-ristra**. Los demás artículos se muestran como **Unidad**. El cambio de etiqueta conserva el precio y la cantidad. El editor y el Excel permiten consultar la medida de almacén. Las correcciones manuales de unidad prevalecen en cargas posteriores. Estos campos forman parte del catálogo público de GitHub.
+
+Para actualizar estas fichas en lote, descarga el catálogo actual en Excel y completa **Nombre comercial**, **Descripción** o **Unidad**. En **Cargar inventario** elige **Solo presentación**, selecciona el archivo y comprueba la vista previa. Identifica cada fila por ID o por módulo y código. Los campos vacíos conservan el valor previo. Pulsa **Aplicar al panel → Publicar cambios → Publicar ahora**.
+
 ## 6. Fase Visuales
 
 - **Fotos de productos:** tarjetas con los productos sin foto primero. Toca o arrastra una imagen para la foto principal; "Galería" para varias fotos.

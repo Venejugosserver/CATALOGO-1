@@ -25,7 +25,7 @@
   // Campos que cada rol puede modificar. Al publicar, SOLO estos campos se
   // mezclan sobre la versión más reciente en GitHub; el resto se respeta.
   const PERMISOS = {
-    inventario: { prod: ['codigo', 'producto', 'marca', 'categoria', 'modulo', 'unidad', 'sublinea', 'precio', 'descuento', 'stock', 'descripcion', 'destacado'], promo: ['titulo', 'descripcion', 'etiqueta', 'color', 'desde', 'hasta', 'descuento', 'productos', 'activo'], esp: ['producto', 'descuento', 'descripcion', 'desde', 'hasta', 'activo'], ven: ['nombre', 'maxDescuento', 'sal', 'hash', 'iter', 'activo'], tasa: true, crear: true },
+    inventario: { prod: ['codigo', 'producto', 'nombreAlmacen', 'marca', 'categoria', 'modulo', 'unidad', 'unidadAlmacen', 'unidadManual', 'sublinea', 'precio', 'descuento', 'stock', 'descripcion', 'destacado'], promo: ['titulo', 'descripcion', 'etiqueta', 'color', 'desde', 'hasta', 'descuento', 'productos', 'activo'], esp: ['producto', 'descuento', 'descripcion', 'desde', 'hasta', 'activo'], ven: ['nombre', 'maxDescuento', 'sal', 'hash', 'iter', 'activo'], tasa: true, crear: true },
     visuales:   { prod: ['imagen', 'galeria'], promo: ['imagen', 'imagenMovil'], esp: [], ven: [], tasa: false, crear: false }
   };
   const sesion = VJ.almacen('sessionStorage');
@@ -89,7 +89,7 @@
   const rutaRepo = archivo => { const c = cfg().carpeta.replace(/^\/+|\/+$/g, ''); return c ? c + '/' + archivo : archivo; };
 
   /* ---------- Serialización estable ---------- */
-  const ORDEN_CAMPOS = ['id', 'codigo', 'producto', 'marca', 'categoria', 'modulo', 'unidad', 'sublinea', 'precio', 'descuento', 'stock', 'imagen', 'galeria', 'descripcion', 'destacado'];
+  const ORDEN_CAMPOS = ['id', 'codigo', 'producto', 'nombreAlmacen', 'marca', 'categoria', 'modulo', 'unidad', 'unidadAlmacen', 'unidadManual', 'sublinea', 'precio', 'descuento', 'stock', 'imagen', 'galeria', 'descripcion', 'destacado'];
   function serializarProductos(lista) {
     return JSON.stringify(lista.map(p => { const o = {}; for (const k of ORDEN_CAMPOS) o[k] = p[k]; return o; }), null, 1) + '\n';
   }
@@ -359,7 +359,7 @@
     const r = vista.rapido;
     let lista = inv.filter(p => {
       if (terms.length) {
-        const t = VJ.normTexto(`${p.id} ${p.codigo} ${p.producto} ${p.marca} ${p.modulo}`);
+        const t = VJ.normTexto(`${p.id} ${p.codigo} ${p.producto} ${p.nombreAlmacen || ''} ${p.marca} ${p.modulo}`);
         if (!terms.every(w => t.includes(w))) return false;
       }
       if (vista.cat && p.categoria !== vista.cat) return false;
@@ -371,6 +371,7 @@
       if (r === 'agotados' && p.stock > 0) return false;
       if (r === 'destacados' && !p.destacado) return false;
       if (r === 'sin-codigo' && p.codigo) return false;
+      if (r === 'sin-unidad' && p.unidad) return false;
       if (r === 'precio-cero' && p.precio > 0) return false;
       if (r === 'problemas' && !problemas(p).length) return false;
       return true;
@@ -401,7 +402,7 @@
       <span class="c-sel"><input type="checkbox" data-sel ${seleccion.has(p.id) ? 'checked' : ''} aria-label="Seleccionar ${esc(p.producto)}"></span>
       <span class="c-img"><span class="thumb ${src ? 'tiene' : ''}" title="Las fotos las carga la fase Visuales">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : ICONOS.foto}</span></span>
       <span class="c-cod" data-etq="Código"><input type="text" data-campo="codigo" value="${esc(p.codigo)}" placeholder="—" class="${codDup ? 'error' : ''}" title="${codDup ? 'Este código está repetido en otro producto' : ''}" autocapitalize="characters" spellcheck="false"><small>ID ${p.id}</small></span>
-      <span class="c-nom" data-etq="Producto"><input type="text" data-campo="producto" value="${esc(p.producto)}">${probs.length ? `<small class="marca-problema">⚠ ${esc(probs.join(' · '))}</small>` : ''}</span>
+      <span class="c-nom" data-etq="Producto"><input type="text" data-campo="producto" aria-label="Nombre comercial" value="${esc(p.producto)}"><small>Unidad de venta: ${esc(VJ.nombreUnidad(p.unidad) || 'Por confirmar')}</small>${probs.length ? `<small class="marca-problema">⚠ ${esc(probs.join(' · '))}</small>` : ''}</span>
       <span class="c-mar" data-etq="Marca"><input type="text" data-campo="marca" value="${esc(p.marca)}" list="listaMarcas"></span>
       <span class="c-cat" data-etq="Categoría"><select data-campo="categoria">${opcionesCategoria(p.categoria)}</select></span>
       <span class="c-pre num" data-etq="Precio $"><input type="text" class="num ${p.precio > 0 ? '' : 'error'}" data-campo="precio" value="${p.precio.toFixed(2)}" inputmode="decimal"></span>
@@ -472,7 +473,7 @@
       case 'producto': {
         const v = String(valor).replace(/\s+/g, ' ').trim();
         if (!v) { ok = false; aviso('El nombre del producto no puede quedar vacío.'); input.value = p.producto; break; }
-        p.producto = v; break;
+        Object.assign(p, nombresProducto(p.nombreAlmacen || p.producto, v)); break;
       }
       case 'marca': p.marca = String(valor).replace(/\s+/g, ' ').trim(); break;
       case 'codigo': p.codigo = String(valor).trim(); break;
@@ -498,12 +499,20 @@
     if (ok) {
       if (!nuevos.has(id)) editados.add(id);
       invalidarCaches();
-      if (campo === 'codigo' || campo === 'producto' || campo === 'marca') {
+      if (campo === 'codigo' || campo === 'marca') {
         // los duplicados pueden afectar a otras filas visibles
         $$('#filasProductos .fila[data-id]').forEach(f => refrescarFila(Number(f.dataset.id)));
       } else refrescarFila(id);
       renderKPIs(); marcarCambios();
     }
+  }
+
+  // El servidor registra «producto» en la orden. El nombre del almacén permite
+  // emparejar el próximo Excel y conservar la identidad de la ficha y su carrito.
+  function nombresProducto(almacen, comercial) {
+    return comercial && comercial !== almacen
+      ? { producto: comercial, nombreAlmacen: almacen }
+      : { producto: almacen, nombreAlmacen: undefined };
   }
 
   /* ---------- Editor de producto ---------- */
@@ -515,7 +524,7 @@
     $('#tProducto').textContent = edicion.esNuevo ? 'Nuevo producto' : 'Editar producto';
     renderEditor();
     abrirHoja('#hojaProducto');
-    setTimeout(() => { const f = $('#formProducto [data-ed="producto"]'); f && f.focus(); }, 80);
+    $('#formProducto [data-ed="producto"]')?.focus({ preventScroll: true });
   }
   function renderEditor() {
     const e = edicion;
@@ -533,7 +542,8 @@
       return;
     }
     $('#formProducto').innerHTML = `
-      <label class="campo"><span>Nombre del producto *</span><input data-ed="producto" value="${esc(e.producto)}" required></label>
+      <label class="campo"><span>Nombre de almacén *</span><input data-ed="producto" value="${esc(e.nombreAlmacen || e.producto)}" required></label>
+      <label class="campo"><span>Nombre comercial</span><input data-ed="nombreComercial" value="${esc(e.nombreAlmacen ? e.producto : '')}" placeholder="Usar el nombre de almacén"><span class="ayuda">Este nombre aparece en el catálogo y en los pedidos.</span></label>
       <div class="dos">
         <label class="campo"><span>Código</span><input data-ed="codigo" value="${esc(e.codigo)}" autocapitalize="characters" spellcheck="false"><span class="ayuda" id="ayudaCodigo">Opcional. Debe ser único.</span></label>
         <label class="campo"><span>Marca</span><input data-ed="marca" value="${esc(e.marca)}" list="listaMarcas"></label>
@@ -543,10 +553,10 @@
         <label class="campo"><span>Módulo / almacén</span><input data-ed="modulo" value="${esc(e.modulo)}"></label>
       </div>
       <div class="dos">
-        <label class="campo"><span>Unidad de venta</span><input data-ed="unidad" value="${esc(e.unidad || '')}" list="listaUnidades" placeholder="UNI, CAJA, DIS, KG…" autocapitalize="characters"></label>
+        <label class="campo"><span>Unidad de venta</span><input data-ed="unidad" value="${esc(e.unidad || '')}" list="listaUnidades" placeholder="Unidad, Display, Bulto…" maxlength="20" autocapitalize="characters"><span class="ayuda">Medida de almacén: ${esc(VJ.nombreUnidad(e.unidadAlmacen ?? e.unidad) || 'Sin dato')}</span></label>
         <label class="campo"><span>Sublínea</span><input data-ed="sublinea" value="${esc(e.sublinea || '')}"></label>
       </div>
-      <datalist id="listaUnidades"><option value="UNI"><option value="CAJA"><option value="DIS"><option value="KG"><option value="MULTIPACK"></datalist>
+      <datalist id="listaUnidades"><option value="Unidad"><option value="Display"><option value="Bulto"><option value="Bulto-ristra"><option value="Caja"><option value="Paquete"><option value="Bolsa"><option value="Fardo"><option value="Kg"><option value="Multipack"></datalist>
       <div class="tres">
         <label class="campo"><span>Precio (USD) *</span><input data-ed="precio" value="${e.precio ? e.precio.toFixed(2) : ''}" inputmode="decimal" placeholder="0.00"></label>
         <label class="campo"><span>Descuento %</span><input data-ed="descuento" value="${e.descuento || ''}" inputmode="decimal" placeholder="0"></label>
@@ -554,7 +564,7 @@
       </div>
       <div class="campo"><span>Precio final</span><strong id="edFinal"></strong></div>
       <label class="opcion"><input type="checkbox" data-ed="destacado" ${e.destacado ? 'checked' : ''}><span>Mostrar como destacado</span></label>
-      <label class="campo" style="margin-top:10px"><span>Descripción</span><textarea data-ed="descripcion" rows="4" placeholder="Presentación, sabor, uso…">${esc(e.descripcion)}</textarea></label>
+      <label class="campo" style="margin-top:10px"><span>Descripción para el cliente</span><textarea data-ed="descripcion" rows="4" placeholder="Presentación, sabor, uso…">${esc(e.descripcion)}</textarea></label>
       <div class="campo"><span>Fotos</span><span class="ayuda">Las fotos las carga la fase Visuales.</span></div>
       ${fotos.length ? `<div class="fotos-editor">${fotos.map(f => `<div class="foto-ed"><img src="${esc(srcVista(f))}" alt=""></div>`).join('')}</div>` : '<p class="nota">Este producto aún no tiene foto.</p>'}
       ${e.esNuevo ? '' : `<p class="nota">ID interno: ${e.id} (no cambia nunca; así el catálogo y los pedidos no se cruzan).</p>`}`;
@@ -564,13 +574,24 @@
     const f = $('#formProducto');
     const val = k => f.querySelector(`[data-ed="${k}"]`);
     if (!val('producto')) return; // modo Visuales: solo fotos
-    edicion.producto = val('producto').value.replace(/\s+/g, ' ').trim();
+    const almacen = val('producto').value.replace(/\s+/g, ' ').trim();
+    const comercial = val('nombreComercial').value.replace(/\s+/g, ' ').trim();
+    Object.assign(edicion, nombresProducto(almacen, almacen ? comercial : ''));
     edicion.codigo = val('codigo').value.trim();
     edicion.marca = val('marca').value.replace(/\s+/g, ' ').trim();
     edicion.categoria = val('categoria').value;
     edicion.modulo = val('modulo').value.trim();
-    edicion.unidad = val('unidad').value.trim().toUpperCase();
+    const venta = val('unidad').value.trim().toUpperCase();
+    if (venta !== edicion.unidad) {
+      edicion.unidadAlmacen = edicion.unidadAlmacen ?? edicion.unidad;
+      edicion.unidadManual = true;
+      edicion.unidad = venta;
+    }
     edicion.sublinea = val('sublinea').value.trim();
+    if (edicion.esNuevo && !edicion.unidadManual) {
+      edicion.unidadAlmacen = '';
+      edicion.unidad = VJ.unidadDeInventario(edicion, '');
+    }
     edicion.precio = VJ.parseNumero(val('precio').value);
     const d = val('descuento').value.trim(); edicion.descuento = d ? VJ.parsePorcentaje(d) : 0;
     edicion.stock = VJ.parseNumero(val('stock').value || '0');
@@ -1207,9 +1228,11 @@
   const SINONIMOS = {
     id: ['id', 'idinterno', 'iddigimarket'],
     codigo: ['codigo', 'cod', 'codproducto', 'codigoproducto', 'codigointerno', 'sku', 'referencia', 'ref', 'codart', 'codigoarticulo'],
-    producto: ['producto', 'productos', 'product', 'nombre', 'nombredelproducto', 'descripciondelproducto', 'nombreproducto', 'articulo', 'nombrearticulo', 'descripcionproducto'],
+    producto: ['nombredealmacen', 'nombrealmacen', 'producto', 'productos', 'product', 'nombre', 'nombredelproducto', 'descripciondelproducto', 'nombreproducto', 'articulo', 'nombrearticulo', 'descripcionproducto'],
+    comercial: ['nombrecomercial', 'nombrepublico', 'nombreparaelcliente'],
     descripcion: ['descripcion', 'descripcionlarga', 'detalle', 'detalles'],
     marca: ['marca', 'brand', 'unidaddenegocio', 'unidadnegocio', 'fabricante', 'proveedor', 'laboratorio'],
+    unidadAlmacen: ['unidaddealmacen', 'unidadalmacen', 'medidadealmacen'],
     unidad: ['unidad', 'unid', 'um', 'unidadmedida', 'unidaddemedida', 'unidaddeventa', 'empaque', 'presentacion'],
     sublinea: ['sublinea', 'sublineas', 'subcategoria', 'subfamilia', 'subgrupo'],
     categoria: ['categoria', 'category', 'departamento', 'rubro', 'familia', 'linea', 'grupo'],
@@ -1221,7 +1244,7 @@
     destacado: ['destacado', 'featured']
   };
   const normCab = h => VJ.normTexto(h).toLowerCase().replace(/[^a-z0-9]/g, '');
-  function mapearColumnas(cabecera) {
+  function mapearColumnas(cabecera, soloPresentacion) {
     const norm = cabecera.map(normCab);
     const mapa = {};
     for (const [campo, sins] of Object.entries(SINONIMOS)) {
@@ -1234,10 +1257,10 @@
       if (i >= 0) mapa.precio = i;
     }
     // Si solo hay "descripción" (sin columna de nombre), esa es el nombre
-    if (mapa.producto == null && mapa.descripcion != null) { mapa.producto = mapa.descripcion; delete mapa.descripcion; }
+    if (!soloPresentacion && mapa.comercial == null && mapa.producto == null && mapa.descripcion != null) { mapa.producto = mapa.descripcion; delete mapa.descripcion; }
     return mapa;
   }
-  async function leerHojaExcel(file) {
+  async function leerHojaExcel(file, soloPresentacion = false) {
     if (typeof XLSX === 'undefined') throw new Error('La librería de Excel aún está cargando; intenta de nuevo en unos segundos.');
     const wb = XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: 'array' });
     let mejor = null;
@@ -1247,7 +1270,7 @@
       const desfase = XLSX.utils.decode_range(ws['!ref']).s.r; // fila real de Excel donde empieza el rango
       const filas = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: true, blankrows: true });
       for (let i = 0; i < Math.min(30, filas.length); i++) {
-        const mapa = mapearColumnas(filas[i].map(String));
+        const mapa = mapearColumnas(filas[i].map(String), soloPresentacion);
         const puntos = Object.keys(mapa).length + (mapa.producto != null || mapa.codigo != null || mapa.id != null ? 3 : 0);
         if (Object.keys(mapa).length >= 2 && (!mejor || puntos > mejor.puntos)) mejor = { hoja: nombre, filaCab: i + desfase, cabecera: filas[i].map(String), mapa, filas: filas.slice(i + 1), puntos };
       }
@@ -1273,7 +1296,7 @@
     for (const p of inv) {
       if (p.codigo) { const k = VJ.claveCodigo(p.codigo); porCodigo.set(k, [...(porCodigo.get(k) || []), p]); }
       porFirma.set(VJ.firmaProducto(p), p);
-      const n = VJ.normTexto(p.producto); porNombre.set(n, [...(porNombre.get(n) || []), p]);
+      const n = VJ.normTexto(p.nombreAlmacen || p.producto); porNombre.set(n, [...(porNombre.get(n) || []), p]);
     }
     return { porId, porCodigo, porFirma, porNombre };
   }
@@ -1284,14 +1307,22 @@
   }
 
   /* ---------- Importación de productos ---------- */
-  let planImport = null;
+  let planImport = null, lecturaImport = 0;
   async function analizarImport(file) {
+    const lectura = ++lecturaImport;
+    planImport = null;
     const vistaEl = $('#vistaImport');
     vistaEl.innerHTML = '<p class="nota">Leyendo archivo…</p>';
-    let hoja;
-    try { hoja = await leerHojaExcel(file); } catch (e) { vistaEl.innerHTML = `<p class="nota alerta-txt">${esc(e.message)}</p>`; return; }
-    const m = hoja.mapa;
     const modo = $('input[name="modoImport"]:checked').value;
+    let hoja;
+    try {
+      hoja = await leerHojaExcel(file, modo === 'presentacion');
+    } catch (e) {
+      if (lectura === lecturaImport) vistaEl.innerHTML = `<p class="nota alerta-txt">${esc(e.message)}</p>`;
+      return;
+    }
+    if (lectura !== lecturaImport) return;
+    const m = hoja.mapa;
     const celda = (f, campo) => m[campo] != null ? f[m[campo]] : undefined;
     const ind = indicesInventario();
     const plan = { modo, recategorizar: $('#recategorizar').checked, vuelven: 0, actualizar: [], nuevos: [], ignorados: [], errores: [], duplicadosArchivo: [], cambiosPrecio: [], nombresCambian: [], tocados: new Set(), hoja };
@@ -1305,10 +1336,31 @@
         modulo: celda(f, 'modulo') != null ? String(celda(f, 'modulo')).trim() : ''
       };
       if (!fila.producto && !fila.codigo && !fila.id) return; // fila vacía
-      const clave = fila.codigo ? 'c:' + VJ.claveModuloCodigo(fila.modulo, fila.codigo) : 'n:' + VJ.normTexto(fila.producto) + '|' + VJ.normTexto(fila.marca || '');
+      const clave = fila.id ? 'id:' + fila.id : fila.codigo ? 'c:' + VJ.claveModuloCodigo(fila.modulo, fila.codigo) : 'n:' + VJ.normTexto(fila.producto) + '|' + VJ.normTexto(fila.marca || '');
       if (vistosArchivo.has(clave)) { plan.duplicadosArchivo.push({ fila: nFila, texto: fila.producto || fila.codigo, primera: vistosArchivo.get(clave) }); return; }
       vistosArchivo.set(clave, nFila);
       const cambios = {};
+      const comercial = String(celda(f, 'comercial') || '').replace(/\s+/g, ' ').trim();
+      const unidad = String(celda(f, 'unidad') || '').trim().toUpperCase().slice(0, 20);
+      const descripcion = String(celda(f, 'descripcion') || '').trim();
+      if (descripcion) cambios.descripcion = descripcion;
+      if (modo === 'presentacion') {
+        const hit = buscarCoincidencia(fila, ind);
+        if (!hit || (hit.por !== 'ID' && hit.por !== 'código') ||
+            (fila.id && Number(fila.id) !== hit.p.id)) {
+          plan.errores.push({ fila: nFila, texto: fila.id || fila.codigo || fila.producto, motivo: 'Revisa el ID o el módulo y código del catálogo.' }); return;
+        }
+        if (plan.tocados.has(hit.p.id)) { plan.duplicadosArchivo.push({ fila: nFila, texto: hit.p.producto, primera: 'otra fila del mismo producto' }); return; }
+        plan.tocados.add(hit.p.id);
+        if (unidad && unidad !== hit.p.unidad) {
+          cambios.unidadAlmacen = hit.p.unidadAlmacen ?? hit.p.unidad;
+          cambios.unidad = unidad;
+          cambios.unidadManual = true;
+        }
+        if (comercial) Object.assign(cambios, nombresProducto(hit.p.nombreAlmacen || hit.p.producto, comercial));
+        if (Object.keys(cambios).some(k => cambios[k] !== hit.p[k])) plan.actualizar.push({ id: hit.p.id, cambios, por: hit.por });
+        return;
+      }
       if (m.precio != null) {
         const n = VJ.parseNumero(celda(f, 'precio'));
         if (isNaN(n) || n < 0) { plan.errores.push({ fila: nFila, texto: fila.producto || fila.codigo, motivo: `precio no válido (“${celda(f, 'precio')}”)` }); return; }
@@ -1318,8 +1370,6 @@
       if (m.descuento != null) { const raw = celda(f, 'descuento'); const n = String(raw).trim() === '' ? 0 : VJ.parsePorcentaje(raw); if (!isNaN(n)) cambios.descuento = VJ.limitarDescuento(n); }
       if (m.marca != null) cambios.marca = fila.marca;
       if (m.modulo != null) cambios.modulo = String(celda(f, 'modulo')).trim();
-      if (m.descripcion != null) cambios.descripcion = String(celda(f, 'descripcion')).trim();
-      if (m.unidad != null) cambios.unidad = String(celda(f, 'unidad') ?? '').trim().toUpperCase();
       const sub = m.sublinea != null ? String(celda(f, 'sublinea') ?? '').trim() : '';
       if (m.sublinea != null) cambios.sublinea = sub;
       if (m.codigo != null && fila.codigo) cambios.codigo = fila.codigo;
@@ -1329,12 +1379,26 @@
       if (hit) {
         if (plan.tocados.has(hit.p.id)) { plan.duplicadosArchivo.push({ fila: nFila, texto: fila.producto || fila.codigo, primera: 'otra fila con el mismo producto' }); return; }
         plan.tocados.add(hit.p.id);
-        if (m.producto != null && fila.producto && fila.producto !== hit.p.producto) {
-          cambios.producto = fila.producto;
-          if (hit.por === 'ID' || hit.por === 'código') plan.nombresCambian.push({ id: hit.p.id, antes: hit.p.producto, despues: fila.producto, por: hit.por });
+        if (modo === 'solo-existentes') {
+          const valores = {};
+          if (cambios.precio != null) valores.precio = cambios.precio;
+          if (cambios.stock != null) valores.stock = cambios.stock;
+          if (valores.precio != null && valores.precio !== hit.p.precio) plan.cambiosPrecio.push({ p: hit.p, antes: hit.p.precio, despues: valores.precio });
+          plan.actualizar.push({ id: hit.p.id, cambios: valores, por: hit.por });
+          return;
+        }
+        const anterior = hit.p.nombreAlmacen || hit.p.producto;
+        if (comercial || (fila.producto && fila.producto !== anterior)) {
+          Object.assign(cambios, nombresProducto(fila.producto || anterior, comercial || (hit.p.nombreAlmacen ? hit.p.producto : '')));
+          if (fila.producto && fila.producto !== anterior) plan.nombresCambian.push({ id: hit.p.id, antes: anterior, despues: fila.producto, por: hit.por });
         }
         if (m.categoria != null && String(celda(f, 'categoria')).trim()) cambios.categoria = categoriaDesdeTexto(celda(f, 'categoria'), fila.producto || hit.p.producto);
         else if (sub && plan.recategorizar) cambios.categoria = VJ.categoriaPorSublinea(sub, fila.producto || hit.p.producto);
+        const medida = m.unidadAlmacen == null ? unidad : String(celda(f, 'unidadAlmacen') || '').trim().toUpperCase();
+        if (medida) {
+          cambios.unidadAlmacen = medida;
+          cambios.unidad = hit.p.unidadManual ? hit.p.unidad : VJ.unidadDeInventario({ ...hit.p, ...cambios }, medida);
+        }
         if (plan.modo === 'agotar' && hit.p.stock === 0 && cambios.stock > 0) plan.vuelven++;
         if (cambios.precio != null && cambios.precio !== hit.p.precio) plan.cambiosPrecio.push({ p: hit.p, antes: hit.p.precio, despues: cambios.precio });
         plan.actualizar.push({ id: hit.p.id, cambios, por: hit.por });
@@ -1343,7 +1407,10 @@
         if (modo === 'solo-existentes') { plan.ignorados.push({ fila: nFila, texto: fila.producto }); return; }
         if (fila.codigo && (ind.porCodigo.get(VJ.claveCodigo(fila.codigo)) || []).some(p => VJ.normTexto(p.modulo) === VJ.normTexto(fila.modulo))) { plan.errores.push({ fila: nFila, texto: fila.producto, motivo: 'el código ya existe en otro producto' }); return; }
         const cat = m.categoria != null && String(celda(f, 'categoria')).trim() ? categoriaDesdeTexto(celda(f, 'categoria'), fila.producto) : VJ.categoriaPorSublinea(sub, fila.producto);
-        plan.nuevos.push(VJ.normalizarProducto({ ...cambios, producto: fila.producto, marca: fila.marca || '', codigo: fila.codigo || '', categoria: cat }));
+        const nuevo = { ...cambios, ...nombresProducto(fila.producto, comercial), marca: fila.marca || '', codigo: fila.codigo || '', categoria: cat };
+        nuevo.unidadAlmacen = m.unidadAlmacen == null ? unidad : String(celda(f, 'unidadAlmacen') || '').trim().toUpperCase();
+        nuevo.unidad = VJ.unidadDeInventario(nuevo, nuevo.unidadAlmacen);
+        plan.nuevos.push(VJ.normalizarProducto(nuevo));
       }
     });
     plan.eliminar = modo === 'reemplazar' ? inv.filter(p => !plan.tocados.has(p.id)) : [];
@@ -1354,8 +1421,11 @@
   }
   function renderPlanImport() {
     const p = planImport, m = p.hoja.mapa;
-    const etiquetas = { id: 'ID', codigo: 'Código', producto: 'Producto', descripcion: 'Descripción', marca: 'Marca', categoria: 'Categoría', precio: 'Precio', descuento: 'Descuento', stock: 'Stock', modulo: 'Módulo', unidad: 'Unidad', sublinea: 'Sublínea', imagen: 'Imagen', destacado: 'Destacado' };
-    const cols = Object.entries(etiquetas).map(([k, t]) => m[k] != null ? `<span>${t} ← “${esc(p.hoja.cabecera[m[k]])}”</span>` : (['producto', 'precio'].includes(k) ? `<span class="falta">${t}: no encontrada</span>` : '')).join('');
+    const etiquetas = { id: 'ID', codigo: 'Código', producto: 'Producto de almacén', comercial: 'Nombre comercial', descripcion: 'Descripción', marca: 'Marca', categoria: 'Categoría', precio: 'Precio', descuento: 'Descuento', stock: 'Stock', modulo: 'Módulo', unidad: 'Unidad', unidadAlmacen: 'Unidad de almacén', sublinea: 'Sublínea', imagen: 'Imagen', destacado: 'Destacado' };
+    const columnasVisibles = p.modo === 'presentacion'
+      ? ['id', 'modulo', 'codigo', 'comercial', 'unidad', 'descripcion']
+      : Object.keys(etiquetas);
+    const cols = columnasVisibles.map(k => [k, etiquetas[k]]).map(([k, t]) => m[k] != null ? `<span>${t} ← “${esc(p.hoja.cabecera[m[k]])}”</span>` : (p.modo !== 'presentacion' && ['producto', 'precio'].includes(k) ? `<span class="falta">${t}: no encontrada</span>` : '')).join('');
     const grandes = p.cambiosPrecio.filter(c => c.antes > 0 && (c.despues > c.antes * 2 || c.despues < c.antes / 2));
     const sospecha = p.actualizar.length > 10 && p.nombresCambian.length > p.actualizar.length * 0.3;
     const lista = (arr, fn, max = 200) => `<div class="desplazable"><table class="tabla-mini"><tbody>${arr.slice(0, max).map(fn).join('')}</tbody></table></div>${arr.length > max ? `<p class="nota">…y ${arr.length - max} más.</p>` : ''}`;
@@ -1376,6 +1446,10 @@
         <div class="${p.duplicadosArchivo.length ? 'rojo' : ''}"><b>${p.duplicadosArchivo.length}</b><span>filas repetidas (se omiten)</span></div>
         <div class="${p.errores.length ? 'rojo' : ''}"><b>${p.errores.length}</b><span>filas con error</span></div>
       </div>
+      ${p.modo === 'presentacion' && p.actualizar.length ? `<details class="mas" open><summary>Presentación que verá el cliente</summary>${lista(p.actualizar, x => {
+        const prod = { ...porId.get(x.id), ...x.cambios };
+        return `<tr><td>ID ${prod.id}</td><td>${esc(prod.producto)}</td><td>${esc(VJ.nombreUnidad(prod.unidad) || 'Por confirmar')}</td><td>${esc(prod.descripcion)}</td></tr>`;
+      })}</details>` : ''}
       ${p.cambiosPrecio.length ? `<details class="mas" ${grandes.length ? 'open' : ''}><summary>Cambios de precio (${p.cambiosPrecio.length})</summary>${lista(p.cambiosPrecio.sort((a, b) => Math.abs(b.despues - b.antes) / (b.antes || 1) - Math.abs(a.despues - a.antes) / (a.antes || 1)), c => `<tr><td>${esc(c.p.producto)}</td><td class="num">${dinero(c.antes)}</td><td class="num ${c.despues > c.antes ? 'sube' : 'baja'}">${dinero(c.despues)}</td></tr>`)}</details>` : ''}
       ${p.nombresCambian.length ? `<details class="mas"><summary>Nombres que cambian (${p.nombresCambian.length})</summary>${lista(p.nombresCambian, c => `<tr><td>ID ${c.id}</td><td>${esc(c.antes)}</td><td>→ ${esc(c.despues)}</td></tr>`)}</details>` : ''}
       ${p.nuevos.length ? `<details class="mas"><summary>Productos nuevos (${p.nuevos.length})</summary>${lista(p.nuevos, n => `<tr><td>${esc(n.codigo)}</td><td>${esc(n.producto)}</td><td>${esc(n.marca)}</td><td>${esc(nombreCategoria(n.categoria))}${n.sublinea ? ' · ' + esc(n.sublinea) : ''}</td><td class="num">${dinero(n.precio)}</td><td class="num">${n.stock}</td></tr>`)}</details>` : ''}
@@ -1384,7 +1458,7 @@
       ${p.duplicadosArchivo.length ? `<details class="mas"><summary>Filas repetidas en el archivo (${p.duplicadosArchivo.length})</summary>${lista(p.duplicadosArchivo, d => `<tr><td>Fila ${d.fila}</td><td>${esc(d.texto)}</td><td>repite la fila ${esc(d.primera)}</td></tr>`)}</details>` : ''}
       ${p.errores.length ? `<details class="mas" open><summary>Filas con error (${p.errores.length})</summary>${lista(p.errores, d => `<tr><td>Fila ${d.fila}</td><td>${esc(d.texto)}</td><td class="alerta-txt">${esc(d.motivo)}</td></tr>`)}</details>` : ''}
       <div class="botones" style="margin-top:12px">
-        <button class="btn btn-primario" id="aplicarImport" ${m.producto == null && m.codigo == null && m.id == null ? 'disabled' : ''}>Aplicar al panel</button>
+        <button class="btn btn-primario" id="aplicarImport" ${(p.modo === 'presentacion' ? !p.actualizar.length : m.producto == null && m.codigo == null && m.id == null) ? 'disabled' : ''}>Aplicar al panel</button>
         <button class="btn" id="cancelarImport">Cancelar</button>
       </div>
       <p class="nota" style="margin-top:8px">Aplicar no publica: después revisa y pulsa “Publicar cambios”.</p>`;
@@ -1412,9 +1486,9 @@
   }
   function exportarExcel() {
     if (typeof XLSX === 'undefined') { aviso('La librería de Excel aún está cargando.'); return; }
-    const filas = inv.map(p => ({ ID: p.id, 'Módulo': p.modulo, 'Código': p.codigo, Productos: p.producto, Unidad: p.unidad, Stock: p.stock, Precio: p.precio, 'Unidad de Negocio': p.marca, 'Sublínea': p.sublinea, 'Categoría': nombreCategoria(p.categoria), ...(tasa ? { ['Precio final Bs (tasa ' + tasa.fecha + ')']: VJ.bolivares(VJ.precioFinal(p, idxPromos).final, tasa.tasa) } : {}), 'Descuento %': p.descuento, Destacado: p.destacado ? 'sí' : '', Imagen: p.imagen, 'Descripción': p.descripcion }));
+    const filas = inv.map(p => ({ ID: p.id, 'Módulo': p.modulo, 'Código': p.codigo, Productos: p.nombreAlmacen || p.producto, 'Nombre comercial': p.nombreAlmacen ? p.producto : '', Unidad: p.unidad, 'Unidad de almacén': p.unidadAlmacen ?? p.unidad, Stock: p.stock, Precio: p.precio, 'Unidad de Negocio': p.marca, 'Sublínea': p.sublinea, 'Categoría': nombreCategoria(p.categoria), ...(tasa ? { ['Precio final Bs (tasa ' + tasa.fecha + ')']: VJ.bolivares(VJ.precioFinal(p, idxPromos).final, tasa.tasa) } : {}), 'Descuento %': p.descuento, Destacado: p.destacado ? 'sí' : '', Imagen: p.imagen, 'Descripción': p.descripcion }));
     const ws = XLSX.utils.json_to_sheet(filas);
-    ws['!cols'] = [{ wch: 6 }, { wch: 13 }, { wch: 13 }, { wch: 48 }, { wch: 9 }, { wch: 8 }, { wch: 9 }, { wch: 24 }, { wch: 24 }, { wch: 20 }, { wch: 14 }, { wch: 11 }, { wch: 10 }, { wch: 30 }, { wch: 40 }];
+    ws['!cols'] = [{ wch: 6 }, { wch: 13 }, { wch: 13 }, { wch: 48 }, { wch: 44 }, { wch: 13 }, { wch: 8 }, { wch: 9 }, { wch: 24 }, { wch: 24 }, { wch: 20 }, { wch: 14 }, { wch: 11 }, { wch: 10 }, { wch: 30 }, { wch: 40 }];
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Productos');
     XLSX.writeFile(wb, `catalogo-digimarket-${VJ.hoyISO()}.xlsx`);
   }
@@ -1913,7 +1987,7 @@
     });
 
     // Filtros de la tabla
-    const alBuscar = VJ.debounce(() => { vista.q = $('#fBuscar').value; vista.pag = 1; renderTabla(); }, 180);
+    const alBuscar = VJ.debounce(() => { vista.q = $('#fBuscar').value; vista.pag = 1; renderTabla(); }, 100);
     $('#fBuscar').addEventListener('input', alBuscar);
     [['#fCategoria', 'cat'], ['#fMarca', 'marca'], ['#fModulo', 'modulo'], ['#fRapido', 'rapido'], ['#fOrden', 'orden']].forEach(([s, k]) =>
       $(s).addEventListener('change', e => { vista[k] = e.target.value; vista.pag = 1; if (k === 'rapido') renderKPIs(); renderTabla(); }));
