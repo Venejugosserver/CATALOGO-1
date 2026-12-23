@@ -21,7 +21,7 @@
   let promos = [];
   let idxPromos = new Map();
   let especiales = [], vendedores = [];
-  let tasa = null, tasaEnVivo = false; // { tasa, fecha, ... } o null si no hay tasa publicada
+  let tasa = null; // { tasa, fecha, ... } o null si no hay tasa publicada
   const enBs = usd => tasa ? VJ.dineroBs(VJ.bolivares(usd, tasa.tasa)) : '';
   let vendedorDesbloqueado = null, intentosFallidos = 0, bloqueoHasta = 0, responsableTecleado = '';
   const precios = new Map(); // id → resultado de VJ.precioFinal (caché)
@@ -62,7 +62,8 @@
     const [rp, rpr, resp, rven, rtasa] = await Promise.allSettled([cargarJSON(TIENDA.archivoProductos), cargarJSON(TIENDA.archivoPromociones), cargarJSON(TIENDA.archivoEspeciales), cargarJSON(TIENDA.archivoVendedores), cargarJSON(TIENDA.archivoTasa)]);
     if (rp.status !== 'fulfilled') throw rp.reason;
     const { productos: lista } = VJ.normalizarInventario(rp.value.data);
-    productos = lista;
+    // Los artículos ocultos permanecen en Inventario, fuera de los índices públicos.
+    productos = lista.filter(p => !p.oculto);
     porId.clear(); textoBusq.clear();
     for (const p of productos) { porId.set(p.id, p); textoBusq.set(p.id, VJ.textoIndexable(p)); }
     promos = rpr.status === 'fulfilled' ? VJ.normalizarPromociones(rpr.value.data) : [];
@@ -70,7 +71,6 @@
     vendedores = rven.status === 'fulfilled' ? VJ.normalizarVendedores(rven.value.data).filter(v => v.activo && v.hash && v.sal) : [];
     idxPromos = VJ.indicePromos([...promos, ...VJ.especialesComoPromos(especiales)]);
     tasa = rtasa.status === 'fulfilled' ? VJ.normalizarTasa(rtasa.value.data) : null;
-    tasaEnVivo = false;
     mostrarTasa();
     precios.clear();
     for (const p of productos) precios.set(p.id, VJ.precioFinal(p, idxPromos));
@@ -81,17 +81,16 @@
 
   function fechaTasa() {
     if (!tasa || !tasa.fecha) return '';
-    const [y, m, d] = tasa.fecha.split('-').map(Number);
-    return new Date(y, m - 1, d).toLocaleDateString('es-VE', { day: 'numeric', month: 'short', year: 'numeric' });
+    return tasa.fecha.split('-').reverse().join('/');
   }
   function mostrarTasa() {
     const chip = $('#tasaChip'), pie = $('#tasaPie');
     if (!tasa) { chip.hidden = true; pie.textContent = 'Precios en USD'; return; }
     const vieja = VJ.diasDesde(tasa.fecha) > TIENDA.tasaVieja;
-    const txt = `Tasa BCV${tasaEnVivo ? ' (consulta automática)' : ''}: ${VJ.dineroBs(tasa.tasa)} por USD${tasa.fecha ? ' · ' + fechaTasa() : ''}`;
+    const txt = `(tipo de cambio oficial bcv): ${VJ.dineroBs(tasa.tasa)} por $${tasa.fecha ? ' al ' + fechaTasa() : ''}`;
     chip.hidden = false; chip.textContent = txt; chip.classList.toggle('vieja', vieja);
     chip.title = vieja ? 'Esta tasa no es de hoy. El monto definitivo se calcula con la tasa BCV del día del pago.' : 'Monto en bolívares referencial. El definitivo se calcula con la tasa BCV del día del pago.';
-    pie.textContent = `Precios en USD y en bolívares (${txt})`;
+    pie.textContent = `Precios en USD y en bolívares · ${txt}`;
   }
 
   /* ---------- URL ↔ estado (enlaces compartibles) ---------- */
@@ -219,11 +218,10 @@
 
   function tarjetaHTML(p) {
     const pr = precios.get(p.id);
-    const st = VJ.estadoStock(p.stock);
-    const enCarrito = pedido.items[p.id] ? pedido.items[p.id].q : 0;
-    return `<article class="tarjeta${p.precio > 0 && pr.descuento ? ' con-descuento' : ''}${p.stock <= 0 ? ' agotado' : ''}" data-id="${p.id}">
+    const enCarrito = pedido.items[p.id]?.q;
+    const descuento = p.precio > 0 && pr.descuento > 0;
+    return `<article class="tarjeta${descuento ? ' con-descuento' : ''}${p.stock <= 0 ? ' agotado' : ''}" data-id="${p.id}">
       <button class="foto" data-accion="ver" aria-label="Ver detalle de ${esc(p.producto)}">
-        ${p.precio > 0 && pr.descuento ? `<span class="insignia-desc">-${pr.descuento}%</span>` : ''}
         ${p.destacado ? '<span class="insignia-dest">Destacado</span>' : ''}
         ${imagenHTML(p, p.imagen)}
       </button>
@@ -232,9 +230,10 @@
         <div class="meta"><span>${esc(p.marca)}</span>${p.codigo ? `<span class="codigo">Cód. ${esc(p.codigo)}</span>` : ''}</div>
         <p class="unidad-venta">${p.unidad ? `Se vende por <strong>${esc(VJ.nombreUnidad(p.unidad))}</strong>` : 'Unidad de venta por confirmar'}</p>
         ${p.precio > 0 ? `${precioHTML(pr.final)}
-          ${tasa ? `<div class="bs">${enBs(pr.final)}</div>` : ''}
+          <div class="bs" data-importe-bs${tasa ? '' : ' hidden'}>${enBs(pr.final)}</div>
           ${pr.descuento ? `<div class="antes">Antes <s>${dinero(pr.base)}</s><span class="sep"> · </span><span class="ahorro">Ahorras ${dinero(pr.ahorro)}</span></div>` : ''}` : precioPendienteHTML}
-        <div class="stock ${st.clase}">${st.texto}${enCarrito ? ` · ${enCarrito} en tu pedido` : ''}</div>
+        ${descuento ? `<strong class="descuento-tarjeta">${String(pr.descuento).replace('.', ',')}% de descuento</strong>` : ''}
+        <span class="en-pedido"${enCarrito ? '' : ' hidden'}>${enCarrito ? `${enCarrito} en tu pedido` : ''}</span>
         <div class="acciones">${controlesCompra(p)}</div>
       </div>
     </article>`;
@@ -272,7 +271,8 @@
     return new Date(y, m - 1, d).toLocaleDateString('es-VE', { day: 'numeric', month: 'long' });
   }
   function renderPromos() {
-    const activas = VJ.promosActivas(promos);
+    const activas = VJ.promosActivas(promos)
+      .filter(p => !p.productos.length || p.productos.some(id => porId.has(id)));
     const sec = $('#seccionPromos');
     if (!activas.length || hayFiltros()) { sec.hidden = true; detenerAuto(); return; }
     sec.hidden = false;
@@ -336,7 +336,7 @@
           <div class="esp-fila"><span class="esp-pct">-${pr.descuento}%</span><div><h3>${esc(p.producto)}</h3><span class="esp-marca">${esc(p.marca)}</span></div></div>
           <p class="esp-desc">${esc(e.descripcion)}</p>
           <div class="esp-precios"><span class="esp-ahora">${dinero(pr.final)}</span><s>${dinero(pr.base)}</s><span class="ahorro">Ahorras ${dinero(pr.ahorro)}</span></div>
-          ${tasa ? `<div class="bs">${enBs(pr.final)}</div>` : ''}
+          <div class="bs" data-importe-bs${tasa ? '' : ' hidden'}>${enBs(pr.final)}</div>
           <div class="esp-acc"><button class="btn btn-primario" data-esp-agregar>Agregar al pedido</button><button class="btn" data-accion="ver">Ver producto</button></div>
           ${e.hasta ? `<small class="esp-vence">Válido hasta el ${esc(fechaCorta(e.hasta))} o hasta agotar existencias</small>` : ''}
         </div>
@@ -435,11 +435,28 @@
       </div>
       <button class="btn-limpiar" type="button" data-limpiar>Limpiar filtros</button>`;
   }
+  const claveFiltros = 'vj_filtros_ocultos';
+  let filtrosOcultos = local.getItem(claveFiltros) === '1';
+  function configurarFiltros() {
+    const escritorio = mqEscritorio.matches, abierto = escritorio && !filtrosOcultos;
+    const boton = $('#abrirFiltros');
+    $('#catalogo').classList.toggle('sin-filtros', escritorio && filtrosOcultos);
+    $('#filtrosLateral').hidden = !abierto;
+    $('#textoFiltros').textContent = escritorio ? (abierto ? 'Ocultar filtros' : 'Mostrar filtros') : 'Filtros';
+    boton.setAttribute('aria-controls', escritorio ? 'filtrosLateral' : 'hojaFiltros');
+    if (escritorio) {
+      boton.removeAttribute('aria-haspopup');
+      boton.setAttribute('aria-expanded', String(abierto));
+      $('#filtrosHoja').replaceChildren();
+    } else {
+      boton.removeAttribute('aria-expanded');
+      boton.setAttribute('aria-haspopup', 'dialog');
+      $('#filtrosLateral').replaceChildren();
+    }
+  }
   function renderFiltros() {
-    const lateral = $('#filtrosLateral'), hoja = $('#filtrosHoja');
-    const html = filtrosHTML();
-    if (mqEscritorio.matches) { lateral.innerHTML = html; hoja.innerHTML = ''; }
-    else { hoja.innerHTML = html; lateral.innerHTML = ''; }
+    if (mqEscritorio.matches && filtrosOcultos) return;
+    $(mqEscritorio.matches ? '#filtrosLateral' : '#filtrosHoja').innerHTML = filtrosHTML();
   }
   function numFiltros() {
     return (estado.cat ? 1 : 0) + estado.marcas.size + (estado.min || estado.max ? 1 : 0) + (estado.desc ? 1 : 0) + (estado.disp ? 1 : 0) + (estado.promo ? 1 : 0) + (estado.ofertas ? 1 : 0);
@@ -469,13 +486,15 @@
     if (estado.cat) return nombreCategoria(estado.cat);
     return 'Todos los productos';
   }
-  function renderListado() {
-    const lista = ordenar(filtrar());
-    const total = lista.length;
+  // Solo al pasar de página se conserva la lista ya filtrada y ordenada.
+  let resultados = [];
+  function renderListado(soloPagina = false) {
+    if (!soloPagina) resultados = ordenar(filtrar());
+    const total = resultados.length;
     const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
     estado.pag = Math.min(estado.pag, paginas);
     const ini = (estado.pag - 1) * POR_PAGINA;
-    const pagina = lista.slice(ini, ini + POR_PAGINA);
+    const pagina = resultados.slice(ini, ini + POR_PAGINA);
     $('#tituloListado').textContent = tituloListado();
     $('#totalResultados').innerHTML = total
       ? `<strong>${(ini + 1).toLocaleString('es-VE')}–${(ini + pagina.length).toLocaleString('es-VE')}</strong> de <strong>${total.toLocaleString('es-VE')}</strong> productos`
@@ -505,25 +524,29 @@
   }
 
   function render(opts = {}) {
-    if (!opts.soloResultados) {
+    if (!opts.soloListado && !opts.soloResultados) {
       renderCategorias();
       renderPromos();
       renderEspeciales();
       renderOfertas();
     }
-    if (mqEscritorio.matches || $('#hojaFiltros').classList.contains('abierta')) renderFiltros();
-    renderChips();
-    renderListado();
+    if (!opts.soloListado) {
+      if (mqEscritorio.matches || $('#hojaFiltros').classList.contains('abierta')) renderFiltros();
+      renderChips();
+    }
+    renderListado(opts.soloPagina);
     escribirURL(opts.push);
     if (opts.scroll) $('#catalogo').scrollIntoView({ behavior: reducirMov.matches ? 'auto' : 'smooth', block: 'start' });
   }
   function aplicar(cambios, opts = {}) {
-    const soloBusqueda = Object.keys(cambios).length === 1 && 'q' in cambios;
+    const unico = Object.keys(cambios).length === 1;
+    const soloListado = unico && ('pag' in cambios || 'orden' in cambios);
     const ocultos = hayFiltros();
     Object.assign(estado, cambios);
     if (!('pag' in cambios)) estado.pag = 1;
     // La barra de categorías y los carruseles no cambian entre dos búsquedas.
-    render({ ...opts, soloResultados: soloBusqueda && ocultos && hayFiltros() });
+    render({ ...opts, soloListado, soloPagina: unico && 'pag' in cambios,
+      soloResultados: unico && 'q' in cambios && ocultos && hayFiltros() });
   }
 
   /* ---------- Detalle ---------- */
@@ -550,7 +573,7 @@
             ${p.precio > 0 ? `
             ${pr.descuento ? `<div style="color:var(--rojo-700);font-weight:800;font-size:15px">-${pr.descuento}% de descuento</div>` : ''}
             <div style="${pr.descuento ? 'color:var(--rojo-700)' : ''}">${precioHTML(pr.final)}</div>
-            ${tasa ? `<div class="bs bs-grande">${enBs(pr.final)}<small> · tasa BCV ${esc(fechaTasa())}</small></div>` : ''}
+            <div class="bs bs-grande"${tasa ? '' : ' hidden'}><span data-importe-bs>${enBs(pr.final)}</span><small> · tasa BCV <span data-fecha-bcv>${esc(fechaTasa())}</span></small></div>
             ${pr.descuento ? `<div class="antes">Precio regular <s>${dinero(pr.base)}</s> · <span class="ahorro">Ahorras ${dinero(pr.ahorro)}</span></div>` : ''}
             ${promoTxt}` : precioPendienteHTML}
           </div>
@@ -834,6 +857,14 @@
   function actualizarContador(saltar) {
     const c = $('#contadorCarrito'); const n = pedido.registro ? pedido.registro.totales.unidades : totales().unidades;
     c.hidden = !n; c.textContent = n > 999 ? '999+' : n;
+    for (const etiqueta of document.querySelectorAll('.tarjeta .en-pedido')) {
+      const q = pedido.items[etiqueta.closest('[data-id]').dataset.id]?.q;
+      const texto = q ? `${q} en tu pedido` : '';
+      if (etiqueta.textContent !== texto) {
+        etiqueta.textContent = texto;
+        etiqueta.hidden = !q;
+      }
+    }
     if (saltar && !reducirMov.matches) { c.classList.remove('salto'); void c.offsetWidth; c.classList.add('salto'); }
   }
   function agregar(id, q) {
@@ -1341,9 +1372,6 @@
           acc.classList.add('listo'); acc.textContent = '✓ Agregado';
           inp.value = 1;
           setTimeout(() => { acc.classList.remove('listo'); acc.textContent = cont.closest('.detalle') ? 'Agregar al pedido' : 'Agregar'; }, 1300);
-          document.querySelectorAll(`.tarjeta[data-id="${id}"] .stock`).forEach(s => {
-            const st = VJ.estadoStock(p.stock); s.textContent = `${st.texto} · ${pedido.items[id].q} en tu pedido`;
-          });
         }
         return;
       }
@@ -1453,7 +1481,7 @@
       if (e.key === 'Enter' && e.target.matches('[data-f-min],[data-f-max]')) e.target.blur();
     });
 
-    // Paso al panel administrativo: pide la clave de acceso (NMS2026)
+    // Paso al panel administrativo: pide la clave de acceso
     let fallosAdmin = 0, esperaAdmin = 0;
     function abrirAccesoAdmin() {
       const d = document.createElement('dialog'); d.className = 'consent acceso-admin';
@@ -1496,7 +1524,13 @@
       pie.scrollIntoView({ block: 'start' });
     });
     $('#abrirCarrito').addEventListener('click', () => { reconciliarPedido(); renderCarrito(); abrirHoja('#hojaCarrito'); });
-    $('#abrirFiltros').addEventListener('click', () => { renderFiltros(); abrirHoja('#hojaFiltros'); });
+    $('#abrirFiltros').addEventListener('click', () => {
+      if (!mqEscritorio.matches) { renderFiltros(); abrirHoja('#hojaFiltros'); return; }
+      filtrosOcultos = !filtrosOcultos;
+      configurarFiltros();
+      renderFiltros();
+      try { local.setItem(claveFiltros, filtrosOcultos ? '1' : '0'); } catch { /* Sin almacenamiento. */ }
+    });
 
     // Banner de descuentos especiales
     $('#espBarra').addEventListener('animationend', () => { if (!espPausado && !reducirMov.matches) irEsp(espIdx + 1); });
@@ -1523,8 +1557,12 @@
     $('#seccionPromos').addEventListener('mouseenter', detenerAuto);
     $('#seccionPromos').addEventListener('mouseleave', iniciarAuto);
 
-    mqEscritorio.addEventListener('change', () => { if (mqEscritorio.matches && $('#hojaFiltros').classList.contains('abierta')) cerrarHojas(); renderFiltros(); });
-    mqMovil.addEventListener('change', () => renderListado());
+    mqEscritorio.addEventListener('change', () => {
+      if (mqEscritorio.matches && $('#hojaFiltros').classList.contains('abierta')) cerrarHojas();
+      configurarFiltros();
+      if (mqEscritorio.matches) renderFiltros();
+    });
+    mqMovil.addEventListener('change', () => renderPaginacion(Math.ceil(resultados.length / POR_PAGINA)));
     window.addEventListener('resize', VJ.debounce(() => irPromo(indicePromo, false), 150));
     window.addEventListener('popstate', () => { leerURL(); $('#buscar').value = estado.q; $('#orden').value = estado.orden; render(); });
     window.addEventListener('storage', async e => {
@@ -1543,20 +1581,19 @@
     for (const fila of document.querySelectorAll('.tarjeta[data-id], .detalle[data-id]')) {
       const p = porId.get(Number(fila.dataset.id)), campo = fila.querySelector('.cantidad input');
       if (!campo || !p) continue;
-      const st = VJ.estadoStock(p.stock), etiqueta = fila.querySelector('.stock');
-      const enPedido = pedido.items[p.id]?.q;
-      etiqueta.className = 'stock ' + st.clase;
-      etiqueta.textContent = st.texto + (fila.classList.contains('detalle')
-        ? ' · Existencias: ' + p.stock.toLocaleString('es-VE')
-        : enPedido ? ' · ' + enPedido + ' en tu pedido' : '');
+      if (fila.classList.contains('detalle')) {
+        const st = VJ.estadoStock(p.stock), etiqueta = fila.querySelector('.stock');
+        etiqueta.className = 'stock ' + st.clase;
+        etiqueta.textContent = st.texto + ' · Existencias: ' + p.stock.toLocaleString('es-VE');
+      }
       campo.max = p.stock;
       if (Number(campo.value) > p.stock) campo.value = p.stock;
     }
   }
 
-  // Los precios en Bs y la disponibilidad pueden cambiar mientras se escribe.
+  // La disponibilidad puede cambiar mientras se escribe.
   // No navegar, cerrar la ficha ni restablecer las cantidades seleccionadas.
-  function actualizarPreciosYStock() {
+  function actualizarDisponibilidad() {
     const cantidades = new Map();
     const selector = '#grid .cantidad input, #filaOfertas .cantidad input, #contenidoDetalle .cantidad input';
     const clave = campo => campo.closest('[id]').id + ':' + campo.closest('[data-id]').dataset.id;
@@ -1579,6 +1616,7 @@
   (async function iniciar() {
     $('#nombreTienda').textContent = $('#pieNombre').textContent = TIENDA.nombre;
     $('#sloganTienda').textContent = $('#pieSlogan').textContent = TIENDA.slogan;
+    configurarFiltros();
     $('#grid').innerHTML = esqueleto(12);
     const abrirP = leerURL();
     const formulario = $('#formBuscar');
@@ -1623,7 +1661,7 @@
           if ($('#hojaCarrito').classList.contains('abierta')) renderCarrito(true);
         }
         if (cambios.size || afectaPedido) {
-          if (cambiaDisponibilidad || estado.orden === 'stock-desc') actualizarPreciosYStock();
+          if (cambiaDisponibilidad || estado.orden === 'stock-desc') actualizarDisponibilidad();
           else actualizarCantidadesVisibles();
         }
         habilitarEnvioRif();
@@ -1633,8 +1671,17 @@
     // Si el panel aún no publicó la tasa de hoy, se consulta la oficial en vivo
     if (!tasa || VJ.diasDesde(tasa.fecha) > 0) VJ.consultarTasaEnVivo().then(x => {
       if (!x || (tasa && x.fecha && tasa.fecha && x.fecha <= tasa.fecha)) return;
-      tasa = VJ.normalizarTasa({ tasa: x.tasa, fecha: x.fecha || VJ.hoyISO(), fuente: x.fuente }); tasaEnVivo = true;
-      mostrarTasa(); actualizarPreciosYStock();
+      tasa = VJ.normalizarTasa({ tasa: x.tasa, fecha: x.fecha || VJ.hoyISO(), fuente: x.fuente });
+      mostrarTasa();
+      // Conservar cantidades, foco, galería y desplazamiento al cambiar solo la tasa.
+      for (const nodo of document.querySelectorAll('[data-importe-bs]')) {
+        const pr = precios.get(Number(nodo.closest('[data-id]').dataset.id));
+        if (!pr) continue;
+        nodo.textContent = enBs(pr.final);
+        nodo.closest('.bs').hidden = false;
+      }
+      const fecha = $('[data-fecha-bcv]');
+      if (fecha) fecha.textContent = fechaTasa();
       if (!registrando && !pedido.registro && $('#hojaCarrito').classList.contains('abierta')) renderCarrito(true);
     });
     render();

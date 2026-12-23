@@ -640,7 +640,7 @@ function pvAnalitica(d, cuenta) {
 function pvCatalogo(commit, sinCache) {
   const ref = /^[a-f0-9]{40}$/i.test(commit || '') ? commit : 'main';
   if (ref === 'main' && !sinCache) {
-    const enCache = pvCacheLeer('pvCatalogo1');
+    const enCache = pvCacheLeer('pvCatalogo2');
     if (enCache) return new Map(enCache.map((p) => [p.id, p]));
   }
   const base = 'https://raw.githubusercontent.com/Venejugosserver/CATALOGO-1/' + ref + '/';
@@ -661,13 +661,14 @@ function pvCatalogo(commit, sinCache) {
     id: p.id,
     precio: p.precio,
     stock: p.stock,
+    oculto: p.oculto === true || undefined,
     producto: p.producto,
     marca: p.marca,
     codigo: p.codigo,
     unidad: p.unidad,
     descCatalogo: Math.max(Number(p.descuento) || 0, indice.get(p.id) || 0)
   }));
-  pvCacheGuardar('pvCatalogo1', lista, 120);
+  pvCacheGuardar('pvCatalogo2', lista, 120);
   return new Map(lista.map((p) => [p.id, p]));
 }
 /* ---------------- Hoja de stock descontable (PV_Stock) ---------------- */
@@ -756,12 +757,20 @@ function pvAplicarMovimientosStock(h, firma, movimientos, ahora) {
   for (const r of tocadas) parcial[r.id] = r.disponible;
   return parcial;
 }
-function pvConsultarStock() {
-  const catalogo = pvCatalogo(), firma = pvFirmaStock(catalogo), digestActual = pvProps().getProperty('PV_STOCK_DIGEST');
+function pvStockEnCache() {
   const cache = pvCacheLeer('pvStock1');
-  if (cache && cache.digest === firma && digestActual === firma) return { stock: cache.mapa };
+  return cache && cache.digest === pvProps().getProperty('PV_STOCK_DIGEST') ? cache.mapa : null;
+}
+function pvConsultarStock() {
+  // El panel invalida esta caché al publicar y cada movimiento la actualiza.
+  // Una visita normal no necesita descargar, deserializar ni ordenar el catálogo.
+  const actual = pvStockEnCache();
+  if (actual) return { stock: actual };
   return pvLock(() => {
-    const { h, firma: f } = pvStockSincronizar(catalogo, false);
+    // Otra visita pudo haber reconstruido la caché mientras se esperaba el candado.
+    const reciente = pvStockEnCache();
+    if (reciente) return { stock: reciente };
+    const { h, firma: f } = pvStockSincronizar(pvCatalogo(), false);
     const { porId } = pvLeerStockMapa(h), mapa = {};
     for (const reg of porId.values()) mapa[reg.id] = reg.disponible;
     pvStockCacheGuardar(f, mapa);
@@ -769,7 +778,7 @@ function pvConsultarStock() {
   });
 }
 function pvRefrescarStock(commit, forzar) {
-  pvCacheBorrar('pvCatalogo1');
+  pvCacheBorrar('pvCatalogo2');
   pvCacheBorrar('pvStock1');
   const catalogo = pvCatalogo(commit, true);
   return pvLock(() => {
@@ -796,6 +805,9 @@ function pvLineas(lineas, catalogo, anteriores, tope, verificarStock = true) {
     if (vistos.has(id) || !Number.isInteger(q) || q < 1 || q > 1000000)
       pvFalla('Cantidad o producto repetido no válido.');
     vistos.add(id);
+    // Ocultar un producto no debe reiniciar el ciclo de stock ni invalidar pedidos anteriores.
+    if (p && p.oculto && (!anterior || q > anterior.q))
+      pvFalla('El producto ' + id + ' ya no está en el catálogo. Actualiza tu pedido.');
     if ((!anterior || q > anterior.q) && (!p || !(p.precio > 0) || (verificarStock && q > p.stock)))
       pvFalla('Stock o precio pendiente para el producto ' + id + '.');
     if (anterior)

@@ -8,8 +8,8 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0a2687">
 <link rel="icon" type="image/png" href="favicon.png">
-<link rel="stylesheet" href="tienda.css?v=20261202d">
-<link rel="stylesheet" href="admin.css?v=20261202d">
+<link rel="stylesheet" href="tienda.css?v=20261223">
+<link rel="stylesheet" href="admin.css?v=20261223">
 </head>
 <body class="admin">
 
@@ -55,6 +55,7 @@
     <nav class="pestanas" role="tablist" aria-label="Secciones">
       <button role="tab" class="pestana" data-tab="fotos" aria-selected="false" hidden>Fotos de productos</button>
       <button role="tab" class="pestana" data-tab="productos" aria-selected="true">Productos</button>
+      <button role="tab" class="pestana" data-tab="descripciones" aria-selected="false" hidden>Descripciones</button>
       <button role="tab" class="pestana" data-tab="promociones" aria-selected="false">Promociones del mes</button>
       <button role="tab" class="pestana" data-tab="especiales" aria-selected="false">Descuentos especiales</button>
       <button role="tab" class="pestana" data-tab="vendedores" aria-selected="false">Vendedores</button>
@@ -108,6 +109,8 @@
         <select id="fModulo" aria-label="Módulo"></select>
         <select id="fRapido" aria-label="Filtro rápido">
           <option value="">Todos</option>
+          <option value="ocultos">Ocultos del catálogo</option>
+          <option value="visibles">Visibles en el catálogo</option>
           <option value="sin-imagen">Sin foto</option>
           <option value="con-descuento">Con descuento</option>
           <option value="stock-bajo">Stock bajo</option>
@@ -133,6 +136,8 @@
 
       <div class="lote" id="barraLote" hidden>
         <strong id="numSel">0 seleccionados</strong>
+        <button class="btn btn-mini" data-lote="ocultar">Ocultar del catálogo</button>
+        <button class="btn btn-mini" data-lote="mostrar">Mostrar en el catálogo</button>
         <div class="lote-grupo"><input type="text" inputmode="decimal" id="loteDesc" placeholder="% desc." aria-label="Descuento en lote"><button class="btn btn-mini" data-lote="descuento">Aplicar descuento</button></div>
         <div class="lote-grupo"><select id="loteCat" aria-label="Categoría en lote"></select><button class="btn btn-mini" data-lote="categoria">Cambiar categoría</button></div>
         <div class="lote-grupo"><select id="lotePromo" aria-label="Promoción"></select><button class="btn btn-mini" data-lote="promo">Añadir a promoción</button></div>
@@ -163,6 +168,28 @@
         <span id="infoTabla"></span>
         <nav class="paginacion" id="pagProductos" aria-label="Páginas"></nav>
       </div>
+    </section>
+
+    <section class="tab tarjeta-adm" id="tab-descripciones" role="tabpanel" hidden>
+      <h2>Descripciones de productos</h2>
+      <p class="nota">Compara el texto del inventario con el que verá el cliente. Cada cambio queda en el borrador. Pulsa <strong>Publicar cambios</strong> para actualizar el catálogo.</p>
+      <div class="adm-barra">
+        <input type="search" id="buscarDescripcion" placeholder="Buscar por nombre, descripción, marca, módulo, código o ID" aria-label="Buscar descripciones">
+        <select id="filtroDescripcion" aria-label="Filtrar descripciones">
+          <option value="">Todos los productos</option>
+          <option value="editados">Con textos personalizados</option>
+          <option value="pendientes">Sin descripción adicional</option>
+          <option value="ocultos">Ocultos del catálogo</option>
+        </select>
+      </div>
+      <div class="adm-pie-tabla">
+        <span id="infoDescripciones" role="status"></span>
+        <nav class="paginacion" aria-label="Páginas de descripciones">
+          <button type="button" id="descAnterior">Anterior</button>
+          <button type="button" id="descSiguiente">Siguiente</button>
+        </nav>
+      </div>
+      <div id="listaDescripciones"></div>
     </section>
 
     <!-- PROMOCIONES -->
@@ -422,8 +449,8 @@
 <script src="conector.js?v=20261208pv"></script>
 <script src="pedido-local.js?v=20261208pv"></script>
 <script src="consentimiento.js?v=20261208pv"></script>
-<script src="comun.js?v=20261215rapido"></script>
-<script src="admin.js?v=20261215rapido"></script>
+<script src="comun.js?v=20261223"></script>
+<script src="admin.js?v=20261223"></script>
 <script src="maestro-clientes.js?v=20261211sectores"></script>
 </body>
 </html>

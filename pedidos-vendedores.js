@@ -260,7 +260,7 @@
     if (!productos) {
       const r = await fetch(VJ.TIENDA.archivoProductos, { cache: 'no-store' });
       if (!r.ok) throw new Error('No se pudo leer el catálogo.');
-      productos = VJ.normalizarInventario(await r.json()).productos;
+      productos = VJ.normalizarInventario(await r.json()).productos.filter(p => !p.oculto);
       opciones();
     }
   }

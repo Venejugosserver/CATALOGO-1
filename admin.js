@@ -11,42 +11,32 @@
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
-  /* ---------- Acceso al panel: una sola clave, NMS2026 ----------
-     Solo se guarda su SHA-256, en mayúsculas y sin espacios ("nms 2026" = "NMS2026").
-     Después se elige la fase de trabajo. La misma huella está en comun.js (botón Admin)
-     y en conector.gs (lectura del historial). Ver README. */
-  // Única clave de entrada al panel administrativo: NMS2026 (la misma del botón Admin del catálogo)
-  const HASH_ACCESO = '3fc6b9b6f17b6492fbd70fa8895bcf8a5e7c112b150dda0210276534285c0c5c';
-  const claveValida = h => h === HASH_ACCESO;
+  // El catálogo y el panel comparten el validador de acceso de comun.js.
   const ROLES = {
-    inventario: { nombre: 'Inventario', tabs: ['productos', 'promociones', 'especiales', 'vendedores', 'maestro', 'historial', 'importar', 'conexion'] },
+    inventario: { nombre: 'Inventario', tabs: ['productos', 'descripciones', 'promociones', 'especiales', 'vendedores', 'maestro', 'historial', 'importar', 'conexion'] },
     visuales:   { nombre: 'Visuales', tabs: ['fotos', 'imagenes', 'banners', 'conexion'] }
   };
   // Campos que cada rol puede modificar. Al publicar, SOLO estos campos se
   // mezclan sobre la versión más reciente en GitHub; el resto se respeta.
   const PERMISOS = {
-    inventario: { prod: ['codigo', 'producto', 'nombreAlmacen', 'marca', 'categoria', 'modulo', 'unidad', 'unidadAlmacen', 'unidadManual', 'sublinea', 'precio', 'descuento', 'stock', 'descripcion', 'destacado'], promo: ['titulo', 'descripcion', 'etiqueta', 'color', 'desde', 'hasta', 'descuento', 'productos', 'activo'], esp: ['producto', 'descuento', 'descripcion', 'desde', 'hasta', 'activo'], ven: ['nombre', 'maxDescuento', 'sal', 'hash', 'iter', 'activo'], tasa: true, crear: true },
+    inventario: { prod: ['codigo', 'producto', 'nombreAlmacen', 'marca', 'categoria', 'modulo', 'unidad', 'unidadAlmacen', 'unidadManual', 'sublinea', 'precio', 'descuento', 'stock', 'descripcion', 'descripcionAlmacen', 'destacado', 'oculto'], promo: ['titulo', 'descripcion', 'etiqueta', 'color', 'desde', 'hasta', 'descuento', 'productos', 'activo'], esp: ['producto', 'descuento', 'descripcion', 'desde', 'hasta', 'activo'], ven: ['nombre', 'maxDescuento', 'sal', 'hash', 'iter', 'activo'], tasa: true, crear: true },
     visuales:   { prod: ['imagen', 'galeria'], promo: ['imagen', 'imagenMovil'], esp: [], ven: [], tasa: false, crear: false }
   };
   const sesion = VJ.almacen('sessionStorage');
-  // Al panel solo se entra desde el catálogo con la clave de acceso (NMS2026)
+  // Al panel solo se entra desde el catálogo con la clave de acceso
   if (sesion.getItem('vj_paso_admin') !== '1') { location.replace('./?admin=1'); return; }
   const local = VJ.almacen('localStorage');
   let ROL = null;
   let saliendo = false;
   const normClave = t => String(t || '').toUpperCase().replace(/\s+/g, '');
 
-  async function sha256(t) {
-    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
-    return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
-  }
   // La clave queda solo en esta pestaña: el conector la pide para entregar el historial
   let claveSesion = sesion.getItem('vj_admin_k') || '';
   $('#formAcceso').addEventListener('submit', async e => {
     e.preventDefault();
     if (!$('#pasoFase').hidden) return;
     const k = normClave($('#clave').value);
-    if (claveValida(await sha256(k))) {
+    if (await VJ.esClaveAcceso(k)) {
       claveSesion = k; sesion.setItem('vj_admin_k', k);
       $('#errorAcceso').textContent = '';
       $('#pasoClave').hidden = true; $('#pasoFase').hidden = false;
@@ -89,7 +79,7 @@
   const rutaRepo = archivo => { const c = cfg().carpeta.replace(/^\/+|\/+$/g, ''); return c ? c + '/' + archivo : archivo; };
 
   /* ---------- Serialización estable ---------- */
-  const ORDEN_CAMPOS = ['id', 'codigo', 'producto', 'nombreAlmacen', 'marca', 'categoria', 'modulo', 'unidad', 'unidadAlmacen', 'unidadManual', 'sublinea', 'precio', 'descuento', 'stock', 'imagen', 'galeria', 'descripcion', 'destacado'];
+  const ORDEN_CAMPOS = ['id', 'codigo', 'producto', 'nombreAlmacen', 'marca', 'categoria', 'modulo', 'unidad', 'unidadAlmacen', 'unidadManual', 'sublinea', 'precio', 'descuento', 'stock', 'imagen', 'galeria', 'descripcion', 'descripcionAlmacen', 'destacado', 'oculto'];
   function serializarProductos(lista) {
     return JSON.stringify(lista.map(p => { const o = {}; for (const k of ORDEN_CAMPOS) o[k] = p[k]; return o; }), null, 1) + '\n';
   }
@@ -365,6 +355,8 @@
       if (vista.cat && p.categoria !== vista.cat) return false;
       if (vista.marca && p.marca !== vista.marca) return false;
       if (vista.modulo && p.modulo !== vista.modulo) return false;
+      if (r === 'ocultos' && !p.oculto) return false;
+      if (r === 'visibles' && p.oculto) return false;
       if (r === 'sin-imagen' && p.imagen) return false;
       if (r === 'con-descuento' && !(VJ.precioFinal(p, idxPromos).descuento > 0)) return false;
       if (r === 'stock-bajo' && !(p.stock > 0 && p.stock < TIENDA.stockBajo)) return false;
@@ -402,7 +394,9 @@
       <span class="c-sel"><input type="checkbox" data-sel ${seleccion.has(p.id) ? 'checked' : ''} aria-label="Seleccionar ${esc(p.producto)}"></span>
       <span class="c-img"><span class="thumb ${src ? 'tiene' : ''}" title="Las fotos las carga la fase Visuales">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : ICONOS.foto}</span></span>
       <span class="c-cod" data-etq="Código"><input type="text" data-campo="codigo" value="${esc(p.codigo)}" placeholder="—" class="${codDup ? 'error' : ''}" title="${codDup ? 'Este código está repetido en otro producto' : ''}" autocapitalize="characters" spellcheck="false"><small>ID ${p.id}</small></span>
-      <span class="c-nom" data-etq="Producto"><input type="text" data-campo="producto" aria-label="Nombre comercial" value="${esc(p.producto)}"><small>Unidad de venta: ${esc(VJ.nombreUnidad(p.unidad) || 'Por confirmar')}</small>${probs.length ? `<small class="marca-problema">⚠ ${esc(probs.join(' · '))}</small>` : ''}</span>
+      <span class="c-nom" data-etq="Producto"><input type="text" data-campo="producto" aria-label="Nombre comercial" value="${esc(p.producto)}"><small>Unidad de venta: ${esc(VJ.nombreUnidad(p.unidad) || 'Por confirmar')}</small>
+        <label class="visibilidad${p.oculto ? ' oculto' : ''}"><input type="checkbox" data-campo="oculto" ${p.oculto ? 'checked' : ''} aria-label="Ocultar del catálogo: ${esc(p.producto)}">Ocultar del catálogo</label>
+        ${probs.length ? `<small class="marca-problema">⚠ ${esc(probs.join(' · '))}</small>` : ''}</span>
       <span class="c-mar" data-etq="Marca"><input type="text" data-campo="marca" value="${esc(p.marca)}" list="listaMarcas"></span>
       <span class="c-cat" data-etq="Categoría"><select data-campo="categoria">${opcionesCategoria(p.categoria)}</select></span>
       <span class="c-pre num" data-etq="Precio $"><input type="text" class="num ${p.precio > 0 ? '' : 'error'}" data-campo="precio" value="${p.precio.toFixed(2)}" inputmode="decimal"></span>
@@ -420,7 +414,8 @@
     const bajo = inv.filter(p => p.stock > 0 && p.stock < TIENDA.stockBajo).length;
     const agot = inv.filter(p => p.stock <= 0).length;
     const prob = inv.filter(p => problemas(p).length).length;
-    const k = [['', inv.length, 'Productos'], ['sin-imagen', sinImg, 'Sin foto'], ['con-descuento', conDesc, 'Con descuento'], ['stock-bajo', bajo, 'Stock bajo'], ['agotados', agot, 'Agotados'], ['problemas', prob, 'Con problemas']];
+    const ocultos = inv.filter(p => p.oculto).length;
+    const k = [['', inv.length, 'Productos'], ['ocultos', ocultos, 'Ocultos del catálogo'], ['sin-imagen', sinImg, 'Sin foto'], ['con-descuento', conDesc, 'Con descuento'], ['stock-bajo', bajo, 'Stock bajo'], ['agotados', agot, 'Agotados'], ['problemas', prob, 'Con problemas']];
     $('#kpis').innerHTML = k.map(([f, n, t]) => `<button class="kpi ${f === 'problemas' && n ? 'alerta' : ''}" data-rapido="${f}" aria-pressed="${vista.rapido === f}"><b>${n.toLocaleString('es-VE')}</b><span>${t}</span></button>`).join('');
   }
   function renderSelectsFiltro() {
@@ -459,7 +454,7 @@
     const b = $('#barraLote'); b.hidden = !seleccion.size;
     $('#numSel').textContent = `${seleccion.size} seleccionado${seleccion.size === 1 ? '' : 's'}`;
   }
-  function renderTodo() { invalidarCaches(); renderKPIs(); renderSelectsFiltro(); renderTabla(); renderPromos(); renderEspecialesAdmin(); renderVendedoresAdmin(); pintarBotonTasa(); renderFotos(); renderBanners(); }
+  function renderTodo() { invalidarCaches(); renderKPIs(); renderSelectsFiltro(); renderTabla(); renderDescripciones(); renderPromos(); renderEspecialesAdmin(); renderVendedoresAdmin(); pintarBotonTasa(); renderFotos(); renderBanners(); }
   function refrescarFila(id) {
     const el = $(`#filasProductos .fila[data-id="${id}"]`); const p = porId.get(id);
     if (el && p) { const tmp = document.createElement('div'); tmp.innerHTML = filaHTML(p); el.replaceWith(tmp.firstElementChild); }
@@ -494,12 +489,23 @@
         if (isNaN(n) || n < 0) { ok = false; aviso('Cantidad no válida.'); input.value = p.stock; break; }
         p.stock = Math.floor(n); break;
       }
+      case 'oculto': p.oculto = valor || undefined; break;
       case 'destacado': p.destacado = !!valor; break;
     }
     if (ok) {
       if (!nuevos.has(id)) editados.add(id);
       invalidarCaches();
-      if (campo === 'codigo' || campo === 'marca') {
+      if (campo === 'oculto') {
+        if (['ocultos', 'visibles'].includes(vista.rapido)) {
+          seleccion.delete(id);
+          renderTabla();
+        } else {
+          const label = input.closest('.visibilidad');
+          label.classList.toggle('oculto', !!p.oculto);
+          input.closest('.fila').classList.add('editado');
+        }
+        aviso(p.oculto ? 'Se ocultará al publicar los cambios.' : 'Volverá a mostrarse al publicar los cambios.');
+      } else if (campo === 'codigo' || campo === 'marca') {
         // los duplicados pueden afectar a otras filas visibles
         $$('#filasProductos .fila[data-id]').forEach(f => refrescarFila(Number(f.dataset.id)));
       } else refrescarFila(id);
@@ -513,6 +519,63 @@
     return comercial && comercial !== almacen
       ? { producto: comercial, nombreAlmacen: almacen }
       : { producto: almacen, nombreAlmacen: undefined };
+  }
+
+  /* ---------- Descripciones del inventario y del catálogo ---------- */
+  let paginaDescripciones = 1;
+  const descripcionPersonalizada = p => !!p.descripcion && p.descripcion !== p.descripcionAlmacen;
+  const textosPersonalizados = p => !!p.nombreAlmacen || descripcionPersonalizada(p);
+
+  function renderDescripciones() {
+    if (ROL !== 'inventario' || $('#tab-descripciones').hidden) return;
+    const filtro = $('#filtroDescripcion').value;
+    const palabras = VJ.terminosBusqueda($('#buscarDescripcion').value);
+    const lista = inv.filter(p => {
+      if (filtro === 'editados' && !textosPersonalizados(p)) return false;
+      if (filtro === 'pendientes' && p.descripcion) return false;
+      if (filtro === 'ocultos' && !p.oculto) return false;
+      if (!palabras.length) return true;
+      const texto = VJ.normTexto([p.id, p.modulo, p.codigo, p.marca, p.producto, p.nombreAlmacen, p.descripcionAlmacen, p.descripcion].join(' '));
+      return palabras.every(palabra => texto.includes(palabra));
+    });
+    const tamano = 20, paginas = Math.max(1, Math.ceil(lista.length / tamano));
+    paginaDescripciones = Math.max(1, Math.min(paginaDescripciones, paginas));
+    const ini = (paginaDescripciones - 1) * tamano, pagina = lista.slice(ini, ini + tamano);
+    $('#infoDescripciones').textContent = lista.length
+      ? `${ini + 1}–${ini + pagina.length} de ${lista.length} productos` : 'Sin coincidencias';
+    $('#descAnterior').disabled = paginaDescripciones === 1;
+    $('#descSiguiente').disabled = paginaDescripciones === paginas;
+    $('#listaDescripciones').innerHTML = pagina.map(p => {
+      const almacen = p.nombreAlmacen || p.producto;
+      const referencia = ['ID ' + p.id, p.modulo, p.codigo && 'Cód. ' + p.codigo, p.marca, p.oculto && 'Oculto'].filter(Boolean).join(' · ');
+      return `<article class="ficha-descripcion" data-id="${p.id}">
+        <div class="origen-descripcion">
+          <small>Inventario · ${esc(referencia)}</small>
+          <strong>${esc(almacen)}</strong>
+          ${p.descripcionAlmacen ? `<p>${esc(p.descripcionAlmacen)}</p>` : ''}
+          <button type="button" class="btn btn-mini" data-restaurar-textos ${textosPersonalizados(p) ? '' : 'hidden'}>Usar textos del inventario</button>
+        </div>
+        <label class="campo"><span>Nombre en el catálogo</span>
+          <input type="text" data-comercial value="${esc(p.nombreAlmacen ? p.producto : '')}" placeholder="${esc(almacen)}">
+          <small class="ayuda">En blanco se usa el nombre del inventario.</small>
+        </label>
+        <label class="campo"><span>Descripción para el cliente</span>
+          <textarea rows="3" data-descripcion placeholder="${esc(p.descripcionAlmacen || 'Añade detalles del producto')}">${esc(descripcionPersonalizada(p) ? p.descripcion : '')}</textarea>
+        </label>
+      </article>`;
+    }).join('');
+  }
+
+  function editarTextos(ficha, restaurar) {
+    const p = porId.get(Number(ficha.dataset.id));
+    if (!p || ROL !== 'inventario') return;
+    const nombre = $('[data-comercial]', ficha), detalle = $('[data-descripcion]', ficha);
+    if (restaurar) { nombre.value = ''; detalle.value = ''; nombre.focus(); }
+    Object.assign(p, nombresProducto(p.nombreAlmacen || p.producto, nombre.value.replace(/\s+/g, ' ').trim()));
+    p.descripcion = detalle.value.trim() || p.descripcionAlmacen || '';
+    $('[data-restaurar-textos]', ficha).hidden = !textosPersonalizados(p);
+    if (!nuevos.has(p.id)) editados.add(p.id);
+    marcarCambios();
   }
 
   /* ---------- Editor de producto ---------- */
@@ -563,6 +626,7 @@
         <label class="campo"><span>Stock</span><input data-ed="stock" value="${e.stock}" inputmode="numeric"></label>
       </div>
       <div class="campo"><span>Precio final</span><strong id="edFinal"></strong></div>
+      <label class="opcion"><input type="checkbox" data-ed="oculto" ${e.oculto ? 'checked' : ''}><span>Ocultar del catálogo público al publicar los cambios</span></label>
       <label class="opcion"><input type="checkbox" data-ed="destacado" ${e.destacado ? 'checked' : ''}><span>Mostrar como destacado</span></label>
       <label class="campo" style="margin-top:10px"><span>Descripción para el cliente</span><textarea data-ed="descripcion" rows="4" placeholder="Presentación, sabor, uso…">${esc(e.descripcion)}</textarea></label>
       <div class="campo"><span>Fotos</span><span class="ayuda">Las fotos las carga la fase Visuales.</span></div>
@@ -595,8 +659,9 @@
     edicion.precio = VJ.parseNumero(val('precio').value);
     const d = val('descuento').value.trim(); edicion.descuento = d ? VJ.parsePorcentaje(d) : 0;
     edicion.stock = VJ.parseNumero(val('stock').value || '0');
+    edicion.oculto = val('oculto').checked || undefined;
     edicion.destacado = val('destacado').checked;
-    edicion.descripcion = val('descripcion').value.trim();
+    edicion.descripcion = val('descripcion').value.trim() || edicion.descripcionAlmacen || '';
   }
   function actualizarFinalEditor() {
     const f = $('#formProducto'); if (!f.querySelector('[data-ed]')) return;
@@ -692,6 +757,18 @@
       aviso(`Descuento de ${n}% aplicado a ${ids.length} productos.`);
     }
     if (a === 'categoria') { const c = $('#loteCat').value; ids.forEach(id => { porId.get(id).categoria = c; editados.add(id); }); aviso(`Categoría cambiada en ${ids.length} productos.`); }
+    if (a === 'ocultar' || a === 'mostrar') {
+      for (const id of ids) {
+        const p = porId.get(id);
+        if (!!p.oculto === (a === 'ocultar')) continue;
+        p.oculto = a === 'ocultar' || undefined;
+        if (!nuevos.has(id)) editados.add(id);
+      }
+      seleccion.clear();
+      renderKPIs(); renderTabla(); marcarCambios();
+      aviso('La visibilidad del catálogo se actualizará al publicar los cambios.');
+      return;
+    }
     if (a === 'destacar' || a === 'no-destacar') ids.forEach(id => { porId.get(id).destacado = a === 'destacar'; editados.add(id); });
     if (a === 'promo') {
       const pr = promos.find(p => p.id === $('#lotePromo').value);
@@ -1228,9 +1305,10 @@
   const SINONIMOS = {
     id: ['id', 'idinterno', 'iddigimarket'],
     codigo: ['codigo', 'cod', 'codproducto', 'codigoproducto', 'codigointerno', 'sku', 'referencia', 'ref', 'codart', 'codigoarticulo'],
-    producto: ['nombredealmacen', 'nombrealmacen', 'producto', 'productos', 'product', 'nombre', 'nombredelproducto', 'descripciondelproducto', 'nombreproducto', 'articulo', 'nombrearticulo', 'descripcionproducto'],
+    producto: ['nombredealmacen', 'nombrealmacen', 'producto', 'productos', 'product', 'nombre', 'nombredelproducto', 'nombreproducto', 'articulo', 'nombrearticulo'],
     comercial: ['nombrecomercial', 'nombrepublico', 'nombreparaelcliente'],
-    descripcion: ['descripcion', 'descripcionlarga', 'detalle', 'detalles'],
+    descripcion: ['descripcion', 'descripciondelproducto', 'descripcionproducto', 'descripcionlarga', 'detalle', 'detalles', 'descripcioncomercial', 'descripcionparaelcliente'],
+    descripcionAlmacen: ['descripciondealmacen', 'descripcionalmacen', 'descripciondeinventario', 'descripciondelinventario', 'descripcioninventario'],
     marca: ['marca', 'brand', 'unidaddenegocio', 'unidadnegocio', 'fabricante', 'proveedor', 'laboratorio'],
     unidadAlmacen: ['unidaddealmacen', 'unidadalmacen', 'medidadealmacen'],
     unidad: ['unidad', 'unid', 'um', 'unidadmedida', 'unidaddemedida', 'unidaddeventa', 'empaque', 'presentacion'],
@@ -1256,8 +1334,13 @@
       const i = norm.findIndex((h, idx) => h.startsWith('precio') && !/oferta|promo|desc|anterior|costo|compra/.test(h) && !Object.values(mapa).includes(idx));
       if (i >= 0) mapa.precio = i;
     }
-    // Si solo hay "descripción" (sin columna de nombre), esa es el nombre
-    if (!soloPresentacion && mapa.comercial == null && mapa.producto == null && mapa.descripcion != null) { mapa.producto = mapa.descripcion; delete mapa.descripcion; }
+    // Algunos inventarios llaman «Descripción» al nombre de almacén.
+    if (!soloPresentacion && mapa.producto == null) {
+      const campo = mapa.descripcionAlmacen != null ? 'descripcionAlmacen' : 'descripcion';
+      if (mapa[campo] != null && !['descripcioncomercial', 'descripcionparaelcliente'].includes(norm[mapa[campo]])) {
+        mapa.producto = mapa[campo]; delete mapa[campo];
+      }
+    }
     return mapa;
   }
   async function leerHojaExcel(file, soloPresentacion = false) {
@@ -1279,26 +1362,40 @@
     return mejor;
   }
   function buscarCoincidencia(fila, indices) {
-    if (fila.id && porIdImport(indices, fila.id)) return { p: porIdImport(indices, fila.id), por: 'ID' };
-    if (fila.codigo) {
-      const c = (indices.porCodigo.get(VJ.claveCodigo(fila.codigo)) || []).filter(p => !fila.modulo || !p.modulo || VJ.normTexto(p.modulo) === VJ.normTexto(fila.modulo));
-      if (c.length === 1) return { p: c[0], por: 'código' };
+    const codigo = VJ.claveCodigo(fila.codigo || '');
+    const modulo = VJ.normTexto(fila.modulo || '');
+    const mismoModulo = p => !modulo || !p.modulo || VJ.normTexto(p.modulo) === modulo;
+    const id = fila.id && indices.porId.get(Number(fila.id));
+    if (id) {
+      if (!mismoModulo(id) || (codigo && id.codigo && codigo !== VJ.claveCodigo(id.codigo)))
+        return { error: 'El ID no corresponde al módulo y código de la ficha.' };
+      return { p: id, por: 'ID' };
     }
-    if (fila.producto) {
-      if (fila.marca != null && fila.marca !== '') { const p = indices.porFirma.get(VJ.normTexto(fila.producto) + '|' + VJ.normTexto(fila.marca)); if (p) return { p, por: 'nombre y marca' }; }
-      const c = indices.porNombre.get(VJ.normTexto(fila.producto)); if (c && c.length === 1) return { p: c[0], por: 'nombre' };
+    if (codigo) {
+      const candidatos = (indices.porCodigo.get(codigo) || []).filter(mismoModulo);
+      if (candidatos.length > 1) return { error: 'Código repetido. Indica el módulo o el ID.' };
+      if (candidatos.length === 1) {
+        if (fila.id) return { error: 'El código pertenece a otro ID.' };
+        return { p: candidatos[0], por: 'código' };
+      }
     }
+    if (!fila.producto) return null;
+    const nombres = (indices.porNombre.get(VJ.normTexto(fila.producto)) || []).filter(mismoModulo);
+    const marca = VJ.normTexto(fila.marca || '');
+    const opciones = nombres.filter(p => (!codigo || !p.codigo || codigo === VJ.claveCodigo(p.codigo)) &&
+      (!marca || !p.marca || marca === VJ.normTexto(p.marca)));
+    if (opciones.length > 1 || (opciones.length && fila.id) || (nombres.length && !opciones.length))
+      return { error: 'Revisa la descripción, la marca y el código del inventario. Si es el mismo producto, comprueba su ID.' };
+    if (opciones.length === 1) return { p: opciones[0], por: marca ? 'nombre y marca' : 'nombre' };
     return null;
   }
-  const porIdImport = (ind, id) => ind.porId.get(Number(id));
   function indicesInventario() {
-    const porCodigo = new Map(), porFirma = new Map(), porNombre = new Map();
+    const porCodigo = new Map(), porNombre = new Map();
     for (const p of inv) {
       if (p.codigo) { const k = VJ.claveCodigo(p.codigo); porCodigo.set(k, [...(porCodigo.get(k) || []), p]); }
-      porFirma.set(VJ.firmaProducto(p), p);
       const n = VJ.normTexto(p.nombreAlmacen || p.producto); porNombre.set(n, [...(porNombre.get(n) || []), p]);
     }
-    return { porId, porCodigo, porFirma, porNombre };
+    return { porId, porCodigo, porNombre };
   }
   function categoriaDesdeTexto(t, nombre) {
     const n = VJ.normTexto(t);
@@ -1336,16 +1433,17 @@
         modulo: celda(f, 'modulo') != null ? String(celda(f, 'modulo')).trim() : ''
       };
       if (!fila.producto && !fila.codigo && !fila.id) return; // fila vacía
-      const clave = fila.id ? 'id:' + fila.id : fila.codigo ? 'c:' + VJ.claveModuloCodigo(fila.modulo, fila.codigo) : 'n:' + VJ.normTexto(fila.producto) + '|' + VJ.normTexto(fila.marca || '');
+      const clave = fila.id ? 'id:' + fila.id : fila.codigo ? 'c:' + VJ.claveModuloCodigo(fila.modulo, fila.codigo) : 'n:' + [fila.modulo, fila.producto, fila.marca].map(VJ.normTexto).join('|');
       if (vistosArchivo.has(clave)) { plan.duplicadosArchivo.push({ fila: nFila, texto: fila.producto || fila.codigo, primera: vistosArchivo.get(clave) }); return; }
       vistosArchivo.set(clave, nFila);
       const cambios = {};
       const comercial = String(celda(f, 'comercial') || '').replace(/\s+/g, ' ').trim();
       const unidad = String(celda(f, 'unidad') || '').trim().toUpperCase().slice(0, 20);
       const descripcion = String(celda(f, 'descripcion') || '').trim();
-      if (descripcion) cambios.descripcion = descripcion;
+      const hit = buscarCoincidencia(fila, ind);
+      if (hit?.error) { plan.errores.push({ fila: nFila, texto: fila.producto || fila.codigo || fila.id, motivo: hit.error, conflicto: true }); return; }
       if (modo === 'presentacion') {
-        const hit = buscarCoincidencia(fila, ind);
+        if (descripcion) cambios.descripcion = descripcion;
         if (!hit || (hit.por !== 'ID' && hit.por !== 'código') ||
             (fila.id && Number(fila.id) !== hit.p.id)) {
           plan.errores.push({ fila: nFila, texto: fila.id || fila.codigo || fila.producto, motivo: 'Revisa el ID o el módulo y código del catálogo.' }); return;
@@ -1375,7 +1473,13 @@
       if (m.codigo != null && fila.codigo) cambios.codigo = fila.codigo;
       if (m.imagen != null && String(celda(f, 'imagen')).trim()) { const u = VJ.urlSegura(String(celda(f, 'imagen')).trim()); if (u) cambios.imagen = u; }
       if (m.destacado != null) cambios.destacado = /^(si|sí|x|1|true|verdadero)$/i.test(String(celda(f, 'destacado')).trim());
-      const hit = buscarCoincidencia(fila, ind);
+      // Una carga regular actualiza el texto de origen y respeta el texto elegido para el cliente.
+      const origen = m.descripcionAlmacen != null ? String(celda(f, 'descripcionAlmacen') || '').trim() : descripcion;
+      if (origen) cambios.descripcionAlmacen = origen;
+      if (!hit || !descripcionPersonalizada(hit.p)) {
+        const detalle = m.descripcionAlmacen != null && descripcion ? descripcion : origen;
+        if (detalle) cambios.descripcion = detalle;
+      }
       if (hit) {
         if (plan.tocados.has(hit.p.id)) { plan.duplicadosArchivo.push({ fila: nFila, texto: fila.producto || fila.codigo, primera: 'otra fila con el mismo producto' }); return; }
         plan.tocados.add(hit.p.id);
@@ -1389,7 +1493,7 @@
         }
         const anterior = hit.p.nombreAlmacen || hit.p.producto;
         if (comercial || (fila.producto && fila.producto !== anterior)) {
-          Object.assign(cambios, nombresProducto(fila.producto || anterior, comercial || (hit.p.nombreAlmacen ? hit.p.producto : '')));
+          Object.assign(cambios, nombresProducto(fila.producto || anterior, hit.p.nombreAlmacen ? hit.p.producto : comercial));
           if (fila.producto && fila.producto !== anterior) plan.nombresCambian.push({ id: hit.p.id, antes: anterior, despues: fila.producto, por: hit.por });
         }
         if (m.categoria != null && String(celda(f, 'categoria')).trim()) cambios.categoria = categoriaDesdeTexto(celda(f, 'categoria'), fila.producto || hit.p.producto);
@@ -1416,23 +1520,27 @@
     plan.eliminar = modo === 'reemplazar' ? inv.filter(p => !plan.tocados.has(p.id)) : [];
     plan.agotar = modo === 'agotar' ? inv.filter(p => !plan.tocados.has(p.id) && p.stock > 0) : [];
     plan.formatoInventario = ['codigo', 'producto', 'precio', 'stock', 'modulo', 'sublinea'].every(k => m[k] != null);
+    plan.bloqueado = plan.errores.some(e => e.conflicto) && ['agotar', 'reemplazar'].includes(modo);
     planImport = plan;
     renderPlanImport();
   }
   function renderPlanImport() {
     const p = planImport, m = p.hoja.mapa;
-    const etiquetas = { id: 'ID', codigo: 'Código', producto: 'Producto de almacén', comercial: 'Nombre comercial', descripcion: 'Descripción', marca: 'Marca', categoria: 'Categoría', precio: 'Precio', descuento: 'Descuento', stock: 'Stock', modulo: 'Módulo', unidad: 'Unidad', unidadAlmacen: 'Unidad de almacén', sublinea: 'Sublínea', imagen: 'Imagen', destacado: 'Destacado' };
+    const etiquetas = { id: 'ID', codigo: 'Código', producto: 'Producto de almacén', comercial: 'Nombre comercial', descripcion: 'Descripción', descripcionAlmacen: 'Descripción de inventario', marca: 'Marca', categoria: 'Categoría', precio: 'Precio', descuento: 'Descuento', stock: 'Stock', modulo: 'Módulo', unidad: 'Unidad', unidadAlmacen: 'Unidad de almacén', sublinea: 'Sublínea', imagen: 'Imagen', destacado: 'Destacado' };
     const columnasVisibles = p.modo === 'presentacion'
       ? ['id', 'modulo', 'codigo', 'comercial', 'unidad', 'descripcion']
       : Object.keys(etiquetas);
     const cols = columnasVisibles.map(k => [k, etiquetas[k]]).map(([k, t]) => m[k] != null ? `<span>${t} ← “${esc(p.hoja.cabecera[m[k]])}”</span>` : (p.modo !== 'presentacion' && ['producto', 'precio'].includes(k) ? `<span class="falta">${t}: no encontrada</span>` : '')).join('');
     const grandes = p.cambiosPrecio.filter(c => c.antes > 0 && (c.despues > c.antes * 2 || c.despues < c.antes / 2));
+    const conflictos = p.bloqueado;
+    const vinculados = p.actualizar.filter(x => textosPersonalizados(porId.get(x.id)));
     const sospecha = p.actualizar.length > 10 && p.nombresCambian.length > p.actualizar.length * 0.3;
     const lista = (arr, fn, max = 200) => `<div class="desplazable"><table class="tabla-mini"><tbody>${arr.slice(0, max).map(fn).join('')}</tbody></table></div>${arr.length > max ? `<p class="nota">…y ${arr.length - max} más.</p>` : ''}`;
     $('#vistaImport').innerHTML = `
       ${p.formatoInventario ? '<p class="formato-ok">✓ Formato reconocido: <strong>Inventario General</strong> (Módulo, Código, Productos, Unidad, Stock, Precio, Unidad de Negocio, Sublínea).</p>' : ''}
       <p class="nota">Hoja <strong>${esc(p.hoja.hoja)}</strong>, encabezados en la fila ${p.hoja.filaCab + 1}.</p>
       <div class="mapa-cols">${cols}</div>
+      ${conflictos ? '<p class="alerta-txt">Corrige las coincidencias dudosas y vuelve a cargar el archivo para evitar agotar o eliminar productos por error.</p>' : ''}
       ${sospecha ? `<p class="alerta-txt">⚠ Muchos productos cambian de nombre al emparejarlos por ID o código. Puede que el archivo sea de otro catálogo o que las columnas estén corridas. Revisa antes de aplicar.</p>` : ''}
       ${grandes.length ? `<p class="alerta-txt">⚠ ${grandes.length} precios cambian más del doble o a menos de la mitad. Revisa que la columna de precio sea la correcta.</p>` : ''}
       <div class="resumen-import">
@@ -1446,6 +1554,10 @@
         <div class="${p.duplicadosArchivo.length ? 'rojo' : ''}"><b>${p.duplicadosArchivo.length}</b><span>filas repetidas (se omiten)</span></div>
         <div class="${p.errores.length ? 'rojo' : ''}"><b>${p.errores.length}</b><span>filas con error</span></div>
       </div>
+      ${p.modo !== 'presentacion' && vinculados.length ? `<details class="mas"><summary>Textos personalizados que se conservan (${vinculados.length})</summary>${lista(vinculados, x => {
+        const prod = { ...porId.get(x.id), ...x.cambios };
+        return `<tr><td>ID ${prod.id} · ${esc(x.por)}</td><td>${esc(prod.nombreAlmacen || prod.producto)}</td><td>${esc(prod.producto)}</td><td>${esc(prod.descripcion)}</td></tr>`;
+      })}</details>` : ''}
       ${p.modo === 'presentacion' && p.actualizar.length ? `<details class="mas" open><summary>Presentación que verá el cliente</summary>${lista(p.actualizar, x => {
         const prod = { ...porId.get(x.id), ...x.cambios };
         return `<tr><td>ID ${prod.id}</td><td>${esc(prod.producto)}</td><td>${esc(VJ.nombreUnidad(prod.unidad) || 'Por confirmar')}</td><td>${esc(prod.descripcion)}</td></tr>`;
@@ -1458,13 +1570,13 @@
       ${p.duplicadosArchivo.length ? `<details class="mas"><summary>Filas repetidas en el archivo (${p.duplicadosArchivo.length})</summary>${lista(p.duplicadosArchivo, d => `<tr><td>Fila ${d.fila}</td><td>${esc(d.texto)}</td><td>repite la fila ${esc(d.primera)}</td></tr>`)}</details>` : ''}
       ${p.errores.length ? `<details class="mas" open><summary>Filas con error (${p.errores.length})</summary>${lista(p.errores, d => `<tr><td>Fila ${d.fila}</td><td>${esc(d.texto)}</td><td class="alerta-txt">${esc(d.motivo)}</td></tr>`)}</details>` : ''}
       <div class="botones" style="margin-top:12px">
-        <button class="btn btn-primario" id="aplicarImport" ${(p.modo === 'presentacion' ? !p.actualizar.length : m.producto == null && m.codigo == null && m.id == null) ? 'disabled' : ''}>Aplicar al panel</button>
+        <button class="btn btn-primario" id="aplicarImport" ${conflictos || (p.modo === 'presentacion' ? !p.actualizar.length : m.producto == null && m.codigo == null && m.id == null) ? 'disabled' : ''}>Aplicar al panel</button>
         <button class="btn" id="cancelarImport">Cancelar</button>
       </div>
       <p class="nota" style="margin-top:8px">Aplicar no publica: después revisa y pulsa “Publicar cambios”.</p>`;
   }
   function aplicarImport() {
-    const p = planImport; if (!p) return;
+    const p = planImport; if (!p || p.bloqueado) return;
     if (p.eliminar.length && !confirm(`Se eliminarán ${p.eliminar.length} productos que no están en el archivo. ¿Continuar?`)) return;
     for (const x of p.agotar) { const prod = porId.get(x.id); if (prod) { prod.stock = 0; editados.add(x.id); } }
     for (const u of p.actualizar) {
@@ -1486,7 +1598,7 @@
   }
   function exportarExcel() {
     if (typeof XLSX === 'undefined') { aviso('La librería de Excel aún está cargando.'); return; }
-    const filas = inv.map(p => ({ ID: p.id, 'Módulo': p.modulo, 'Código': p.codigo, Productos: p.nombreAlmacen || p.producto, 'Nombre comercial': p.nombreAlmacen ? p.producto : '', Unidad: p.unidad, 'Unidad de almacén': p.unidadAlmacen ?? p.unidad, Stock: p.stock, Precio: p.precio, 'Unidad de Negocio': p.marca, 'Sublínea': p.sublinea, 'Categoría': nombreCategoria(p.categoria), ...(tasa ? { ['Precio final Bs (tasa ' + tasa.fecha + ')']: VJ.bolivares(VJ.precioFinal(p, idxPromos).final, tasa.tasa) } : {}), 'Descuento %': p.descuento, Destacado: p.destacado ? 'sí' : '', Imagen: p.imagen, 'Descripción': p.descripcion }));
+    const filas = inv.map(p => ({ ID: p.id, 'Módulo': p.modulo, 'Código': p.codigo, Productos: p.nombreAlmacen || p.producto, 'Nombre comercial': p.nombreAlmacen ? p.producto : '', Unidad: p.unidad, 'Unidad de almacén': p.unidadAlmacen ?? p.unidad, Stock: p.stock, Precio: p.precio, 'Unidad de Negocio': p.marca, 'Sublínea': p.sublinea, 'Categoría': nombreCategoria(p.categoria), ...(tasa ? { ['Precio final Bs (tasa ' + tasa.fecha + ')']: VJ.bolivares(VJ.precioFinal(p, idxPromos).final, tasa.tasa) } : {}), 'Descuento %': p.descuento, Destacado: p.destacado ? 'sí' : '', Imagen: p.imagen, 'Descripción de inventario': p.descripcionAlmacen || '', 'Descripción': p.descripcion }));
     const ws = XLSX.utils.json_to_sheet(filas);
     ws['!cols'] = [{ wch: 6 }, { wch: 13 }, { wch: 13 }, { wch: 48 }, { wch: 44 }, { wch: 13 }, { wch: 8 }, { wch: 9 }, { wch: 24 }, { wch: 24 }, { wch: 20 }, { wch: 14 }, { wch: 11 }, { wch: 10 }, { wch: 30 }, { wch: 40 }];
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Productos');
@@ -1503,12 +1615,12 @@
     const ind = indicesInventario(), m = hoja.mapa;
     const ok = [], sin = [], invalidos = [], vistos = new Set();
     hoja.filas.forEach((f, i) => {
-      const fila = { id: m.id != null ? f[m.id] : undefined, codigo: m.codigo != null ? String(f[m.codigo]).trim() : '', producto: m.producto != null ? String(f[m.producto]).trim() : '', marca: m.marca != null ? String(f[m.marca]).trim() : undefined };
+      const fila = { modulo: m.modulo != null ? String(f[m.modulo]).trim() : '', id: m.id != null ? f[m.id] : undefined, codigo: m.codigo != null ? String(f[m.codigo]).trim() : '', producto: m.producto != null ? String(f[m.producto]).trim() : '', marca: m.marca != null ? String(f[m.marca]).trim() : undefined };
       if (!fila.id && !fila.codigo && !fila.producto) return;
       const d = VJ.parsePorcentaje(f[m.descuento]);
       if (isNaN(d) || d < 0 || d > 90) { invalidos.push({ fila: hoja.filaCab + i + 2, texto: fila.producto || fila.codigo, valor: f[m.descuento] }); return; }
       const hit = buscarCoincidencia(fila, ind);
-      if (!hit) { sin.push({ fila: hoja.filaCab + i + 2, texto: fila.producto || fila.codigo || fila.id }); return; }
+      if (!hit?.p) { sin.push({ fila: hoja.filaCab + i + 2, texto: fila.producto || fila.codigo || fila.id }); return; }
       if (vistos.has(hit.p.id)) return; vistos.add(hit.p.id);
       ok.push({ p: hit.p, d: VJ.limitarDescuento(d), por: hit.por });
     });
@@ -1625,6 +1737,7 @@
     if (new Set(nombresV).size !== nombresV.length) avisos.push('Hay vendedores con el mismo nombre; en los pedidos no se podrán distinguir.');
     if (tasa && VJ.diasDesde(tasa.fecha) > TIENDA.tasaVieja) avisos.push(`La tasa BCV publicada es del ${tasa.fecha || 'día desconocido'}. Actualízala para que los precios en bolívares sean correctos.`);
     if (!inv.length) errores.push('El catálogo quedaría vacío.');
+    else if (inv.every(p => p.oculto)) avisos.unshift('Todos los productos quedarán ocultos del catálogo público.');
     return { errores, avisos };
   }
 
@@ -1873,6 +1986,9 @@
     $$('.tab').forEach(s => { s.hidden = s.id !== 'tab-' + t; });
     const panel = $('#tab-' + t); if (panel) { panel.classList.remove('entra-tab'); void panel.offsetWidth; panel.classList.add('entra-tab'); }
     window.scrollTo({ top: 0 });
+    if (t === 'descripciones') renderDescripciones();
+    if (t === 'productos' && inv.length) renderTabla();
+    if (t === 'importar' && $('#excelProductos').files[0]) analizarImport($('#excelProductos').files[0]);
     if (t === 'historial' && !hist.cargado && !hist.cargando) cargarHistorial();
     if (t === 'conexion') pintarEstadoConector();
   }
@@ -1886,6 +2002,17 @@
     $('#btnSalir').addEventListener('click', () => {
       if (estadoCambios().sucio && !confirm('Tienes cambios sin publicar (quedan guardados como borrador en este equipo). ¿Salir?')) return;
       saliendo = true; sesion.removeItem('vj_admin_rol'); sesion.removeItem('vj_admin_k'); sesion.removeItem('vj_paso_admin'); location.href = './';
+    });
+    const filtrarDescripciones = () => { paginaDescripciones = 1; renderDescripciones(); };
+    $('#buscarDescripcion').addEventListener('input', VJ.debounce(filtrarDescripciones, 120));
+    $('#filtroDescripcion').addEventListener('change', filtrarDescripciones);
+    $('#descAnterior').addEventListener('click', () => { paginaDescripciones--; renderDescripciones(); });
+    $('#descSiguiente').addEventListener('click', () => { paginaDescripciones++; renderDescripciones(); });
+    $('#listaDescripciones').addEventListener('input', e => {
+      if (e.target.matches('[data-comercial], [data-descripcion]')) editarTextos(e.target.closest('[data-id]'), false);
+    });
+    $('#listaDescripciones').addEventListener('click', e => {
+      if (e.target.closest('[data-restaurar-textos]')) editarTextos(e.target.closest('[data-id]'), true);
     });
     // Fase Visuales: fotos por producto
     $('#ffBuscar').addEventListener('input', VJ.debounce(() => { vistaF.q = $('#ffBuscar').value; vistaF.pag = 1; renderFotos(); }, 180));
@@ -2156,9 +2283,9 @@
   sesion.removeItem('vj_admin'); // marca de la versión anterior
   const rolGuardado = sesion.getItem('vj_admin_rol');
   if (ROLES[rolGuardado] && claveSesion) entrar(rolGuardado);
-  else if (claveSesion) sha256(claveSesion).then(h => {
+  else if (claveSesion) VJ.esClaveAcceso(claveSesion).then(valida => {
     // Viene del catálogo con la clave de acceso: no se pide otra, solo la fase
-    if (!claveValida(h)) return;
+    if (!valida) return;
     $('#pasoClave').hidden = true; $('#pasoFase').hidden = false;
     const f = $('#pasoFase .fase'); f && f.focus();
   });

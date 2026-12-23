@@ -5,7 +5,7 @@ Catálogo de productos con promociones del mes, fotos y pedidos, más un panel d
 | Archivo / carpeta | Para qué sirve |
 |---|---|
 | `index.html` | Catálogo público (lo que ven los clientes). |
-| `admin.html` | Panel de administración con dos claves (ver abajo). |
+| `admin.html` | Panel de administración con dos fases de trabajo. |
 | `precios.json` | Productos: código, nombre, marca, categoría, precio, descuento, stock, fotos. |
 | `promociones.json` | Promociones del mes: banner, fechas, % de descuento y productos. |
 | `especiales.json` | Descuentos especiales del mes: un producto, %, fechas y descripción propia. |
@@ -41,12 +41,12 @@ La primera vez que alguien abre el catálogo o el panel aparece la ventana **“
 
 ## 3. Las dos fases del panel
 
-| Fase | Clave | Qué puede hacer | Qué NO puede tocar |
-|---|---|---|---|
-| **Inventario** | `NMS2026` | Productos, precios, stock, códigos, categorías, descuentos, promociones (fechas, % y productos), importar Excel, restaurar respaldos. | Fotos y banners. |
-| **Visuales** | `NMS2026` | Fotos de productos (una por una, galería o en lote) y banners de las promociones. | Precios, stock, nombres, promociones. |
+| Fase | Tareas |
+|---|---|
+| **Inventario** | Productos, descripciones, visibilidad, precios, existencias, categorías, descuentos, promociones, Excel y respaldos. |
+| **Visuales** | Fotos, galerías y banners de promociones. |
 
-- **Una sola clave para entrar al panel: `NMS2026`.** Después eliges la fase (Inventario o Visuales). No distingue mayúsculas ni espacios. `DIGIMARKET2026` queda solo para desbloquear el descuento en el carrito.
+- El equipo utiliza una clave de acceso compartida para elegir la fase. Los descuentos del carrito se autorizan por separado.
 - El botón **Salir** cierra la fase. Cada fase ve solo sus pestañas.
 
 ### Pueden trabajar al mismo tiempo
@@ -55,17 +55,15 @@ Al publicar, el panel **lee la versión más reciente de GitHub** y aplica encim
 
 ## Paso entre el catálogo y el panel administrativo
 
-- En el catálogo, el botón **Admin** (escudo, junto a “Mi pedido”) pide la clave de acceso **`NMS2026`** y abre el panel. Si alguien abre `admin.html` directamente, vuelve al catálogo y se le pide esa clave.
-- **La única clave de entrada al panel administrativo es `NMS2026`.** Con ella se entra directo a elegir la fase (Inventario o Visuales).
-- En el panel, el botón **Catálogo** vuelve al catálogo sin pedir clave. “Salir” cierra el panel y vuelve a pedir `NMS2026` la próxima vez.
-- La huella de `NMS2026` está en `comun.js` (`hashClaveAcceso`).
+- El botón **Admin** abre el panel después de validar la clave de acceso. Elige **Inventario** o **Visuales**.
+- **Catálogo** vuelve a la tienda y **Salir** cierra la sesión del panel.
 
 ## Descuento del responsable en el carrito
 
 En “Mi pedido” cada producto tiene, junto al precio, la casilla **“Desc.”** y el campo **%**. Están bloqueados hasta que alguien escribe el **responsable** del descuento y una clave, y pulsa “Desbloquear”:
 
 - **Clave de un vendedor** registrado en el panel (pestaña Vendedores): el responsable es ese vendedor y el tope es el suyo.
-- **Clave de descuento, `DIGIMARKET2026`**: el responsable es el nombre escrito y el tope es 50 % por producto (`topeClavePanel` en `comun.js`).
+- La **clave general de descuento** identifica al responsable por el nombre escrito y admite hasta 50 % por producto (`topeClavePanel` en `comun.js`).
 
 Además, debajo de los productos está **“Descuento sobre el pedido”**: un % que se aplica al total después de los descuentos por producto, con el mismo tope. El detalle del pedido muestra el descuento por producto, el descuento sobre el pedido y el **descuento total del pedido** (en dólares, % del subtotal y bolívares). Todo queda en el prepedido registrado y en el histórico del panel (tabla “Histórico de prepedidos”, gráficos e indicadores, y el Excel).
 
@@ -73,7 +71,7 @@ Al tocar la casilla bloqueada, el carrito lleva al campo de la clave. El respons
 
 ## Bolívares
 
-Cada precio muestra su equivalente en bolívares con la tasa BCV que publica el panel (botón “Tasa BCV”). Si el panel aún no publicó la tasa de hoy, el catálogo consulta la tasa oficial en vivo (DolarApi o PyDolarVe) y la indica como “consulta automática”.
+Cada precio muestra su equivalente en bolívares con la tasa BCV que publica el panel (botón “Tasa BCV”). Si el panel aún no publicó la tasa de hoy, el catálogo consulta la tasa oficial en vivo (DolarApi o PyDolarVe) y actualiza el importe y la fecha. Con los datos del ejemplo, se lee «(tipo de cambio oficial bcv): Bs. 948,97 por $ al 23/12/2026».
 
 ## Pedidos vendedores y maestro de clientes
 
@@ -104,6 +102,21 @@ El token se guarda solo en ese navegador (y se borra al cerrar la pestaña, salv
 - **Importar Excel:** detecta solas las columnas aunque el encabezado no esté en la fila 1. Empareja cada fila por **ID → código → nombre + marca**, así no se pierden fotos ni se cruzan productos. Muestra antes de aplicar: cuántos cambian, precios que suben/bajan, filas repetidas y errores con su número de fila real. Modos: *Actualizar y agregar*, *Solo precios y stock*, *Reemplazar lista completa*.
 - **Descargar catálogo en Excel:** edítalo y vuelve a subirlo (incluye la columna ID, que es la forma más segura de emparejar).
 
+### Ocultar y recuperar productos
+
+En **Inventario → Productos**, marca **Ocultar del catálogo** o selecciona filas y usa el botón de lote. El filtro **Ocultos del catálogo** permite encontrarlos para volver a mostrarlos. Revisa y pulsa **Publicar cambios**. Las fotos, las existencias, los descuentos y los pedidos previos se conservan.
+
+El catálogo excluye las fichas ocultas del listado, las búsquedas, las promociones y los enlaces individuales. Los datos permanecen en el archivo público `precios.json`. Evita guardar información confidencial en esos campos.
+
+Para aplicar la validación a los pedidos enviados desde pestañas antiguas, actualiza [Pedidos.gs](pedidos-servidor/Pedidos.gs) en la implementación existente de Apps Script y publica una nueva versión con la misma URL. Ver [instalación](pedidos-servidor/INSTALACION.md). El servidor rechaza agregar unidades ocultas y permite reducir o anular pedidos anteriores.
+
+### Descripciones vinculadas al inventario
+
+1. En **Inventario → Descripciones**, busca por nombre, marca, código, módulo o ID. Compara los datos de la izquierda con el nombre y la descripción que verá el cliente.
+2. Escribe el nombre comercial y los detalles para el cliente. El panel guarda un borrador local. **Usar textos del inventario** recupera los textos originales de esa ficha. Para hacerlos visibles, usa **Publicar cambios**.
+3. En **Cargar inventario** revisa **Textos personalizados que se conservan**. El panel vincula por ID, por código y módulo o por una coincidencia única del nombre original compatible con la marca y el módulo. Si hay dudas, corrige las filas señaladas antes de usar **Inventario completo** o **Reemplazar lista completa**.
+4. Si el Excel trae solo **Descripción** como nombre, esa columna identifica el producto. Si trae **Productos** y **Descripción**, la segunda aporta el detalle de inventario. La carga normal conserva los textos personalizados. Para cambiarlos desde un Excel, elige **Solo presentación**.
+
 ### Nombre comercial, descripción y unidad de venta
 
 En **Inventario → Productos → Editar**, el nombre de almacén identifica el artículo en las cargas. El nombre comercial opcional se muestra en el catálogo, en el carrito y en los pedidos nuevos. La descripción aparece en el detalle. El campo **Unidad de venta** admite tanto las opciones sugeridas como una presentación escrita por el operador. El filtro **Sin unidad de venta** reúne las fichas pendientes de completar.
@@ -133,14 +146,7 @@ Hay una sola función de precio para todo el sitio (`VJ.precioFinal` en `comun.j
 
 ## 9. Cambiar las claves
 
-En `admin.js`, objeto `ROLES`, cada fase guarda el SHA-256 de su clave **en mayúsculas y sin espacios**. Para generar uno nuevo, abre la consola del navegador (F12) y ejecuta:
-
-```js
-async function h(s){s=s.toUpperCase().replace(/\s+/g,'');const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
-h('MiNuevaClave').then(console.log)
-```
-
-Copia el resultado en `hash:` de la fase correspondiente.
+La administración debe coordinar los cambios de acceso entre el catálogo y el conector. Mantén las claves y los tokens fuera del repositorio y de la documentación pública.
 
 ## 10. Seguridad: lo que conviene saber
 
@@ -163,3 +169,7 @@ En `comun.js`, objeto `TIENDA`: nombre, eslogan, umbral de stock bajo y `whatsap
 - **Computadores:** 1280×720, 1366×768, 1440×900, 1536×864, 1600×900, 1680×1050, 1920×1080, 2048×1152, 2560×1440, 3840×2160.
 
 Las pruebas se hicieron con un navegador automatizado. Conviene revisarlo también en un teléfono real (teclado abierto, muesca, gestos), porque la emulación no reproduce todo.
+
+## 13. Pruebas de catálogo y pedidos
+
+Consulta [el informe de pruebas locales con 3.000 usuarios](tests/CARGA.md) para ver los escenarios, resultados y pasos de reproducción.

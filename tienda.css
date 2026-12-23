@@ -310,6 +310,8 @@ input, select, textarea { font-size: 16px; }
 .precio .entero { font-family: var(--fuente-display); font-size: 27px; font-weight: 800; line-height: 1; }
 .precio .decimales { font-size: 13px; font-weight: 800; margin-top: 4px; }
 .tarjeta.con-descuento .precio { color: var(--rojo-700); }
+.descuento-tarjeta { color: var(--rojo-700); font-size: 13px; font-weight: 800; }
+.en-pedido { color: var(--azul-700); font-size: 12.5px; font-weight: 700; }
 .antes { font-size: 12.5px; color: var(--gris); }
 .antes s { color: var(--gris); }
 .ahorro { color: var(--rojo-700); font-weight: 700; }
@@ -545,7 +547,8 @@ main { padding-bottom: 36px; }
     max-height: calc(100dvh - var(--alto-nav) - 80px); overflow-y: auto; overscroll-behavior: contain;
     background: var(--blanco); border-radius: var(--radio); padding: 16px; box-shadow: var(--sombra);
   }
-  .btn-filtros { display: none; }
+  .catalogo.sin-filtros { grid-template-columns: minmax(0, 1fr); }
+  .sin-filtros .grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 224px), 1fr)); }
   .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (min-width: 1280px) {
@@ -739,7 +742,7 @@ dialog.consent::backdrop { background: rgba(4, 14, 60, .62); backdrop-filter: bl
 .total-bs { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; font-size: 14px; }
 .total-bs strong { font-size: 17px; color: var(--azul-900); white-space: nowrap; }
 .total-bs small { display: block; color: var(--gris); font-size: 12px; font-weight: 500; }
-.tasa-chip { font-size: 12.5px; font-weight: 700; color: var(--azul-900); background: var(--azul-050); border: 1px solid var(--azul-100); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
+.tasa-chip { font-size: 12.5px; font-weight: 700; color: var(--azul-900); background: var(--azul-050); border: 1px solid var(--azul-100); border-radius: 8px; padding: 4px 10px; text-wrap: balance; }
 .tasa-chip.vieja { background: #fff7e0; border-color: #f1d78a; color: #6b4e00; }
 @media (max-width: 479px) { .tasa-chip { order: 3; white-space: normal; } }
 .especiales {
@@ -1069,4 +1072,9 @@ dialog.consent::backdrop { background: rgba(4, 14, 60, .62); backdrop-filter: bl
 @media (orientation: landscape) and (max-height: 35.99rem) {
   #hojaCarrito { width: min(100%, 56rem); }
   #hojaCarrito .hoja-cab { padding-block: 2px; }
+}
+
+/* Controles de la tienda y del panel, incluidas las acciones con aspecto de enlace. */
+button, [role="button"], .btn, .btn-carrito, .cantidad, .buscador, .barra-acciones .selector {
+  border-radius: 0 !important;
 }
