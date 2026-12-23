@@ -10,7 +10,7 @@
  * El historial privado exige PV_ADMIN. La clave antigua solo se usa para la tasa.
  */
 
-const CLAVE_HASHES = ['3fc6b9b6f17b6492fbd70fa8895bcf8a5e7c112b150dda0210276534285c0c5c']; // NMS2026, la clave del panel administrativo
+const CLAVE_HASHES = ['3fc6b9b6f17b6492fbd70fa8895bcf8a5e7c112b150dda0210276534285c0c5c'];
 const VERSION = '2.3';
 
 const HOJAS = {

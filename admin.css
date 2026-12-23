@@ -46,6 +46,20 @@ body.admin { background: var(--fondo); }
 .adm-barra select { flex: 0 1 auto; max-width: 220px; }
 .adm-barra .btn { height: 42px; }
 
+.ficha-descripcion {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 16px; padding: 18px 0; border-top: 1px solid var(--linea); align-items: start;
+}
+.origen-descripcion { display: grid; justify-items: start; gap: 5px; overflow-wrap: anywhere; }
+.origen-descripcion small { color: var(--gris); }
+.origen-descripcion strong { color: var(--azul-900); }
+.origen-descripcion p { margin: 0; font-size: 14px; white-space: pre-line; }
+.ficha-descripcion .campo { min-width: 0; margin: 0; }
+.ficha-descripcion textarea { min-height: 76px; }
+@media (max-width: 800px) {
+  .ficha-descripcion { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+}
+
 .btn-mini { height: 34px; padding: 0 10px; font-size: 13px; border-radius: 9px; }
 .btn-peligro { color: var(--rojo-700); border-color: #f4b8bd; }
 .lote { position: sticky; top: calc(var(--alto-adm, 112px)); z-index: 5; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: var(--azul-050); border: 1px solid var(--azul-100); border-radius: 12px; padding: 8px 10px; margin-bottom: 10px; }
@@ -70,6 +84,9 @@ body.admin { background: var(--fondo); }
 .fila input:focus, .fila select:focus { border-color: var(--azul); background: var(--azul-050); outline: none; }
 .fila input.error, .fila select.error { border-color: var(--rojo); background: var(--rojo-050); }
 .fila .c-nom input { font-weight: 600; }
+.fila .visibilidad { display: flex; align-items: center; gap: 6px; padding: 5px 8px; font-size: 12px; cursor: pointer; }
+.fila .visibilidad.oculto { background: var(--rojo-050); color: var(--rojo-700); font-weight: 700; }
+.fila .visibilidad input { margin: 0; accent-color: var(--rojo-700); }
 .fila .c-fin { font-weight: 800; text-align: right; font-size: 14px; }
 .fila .c-fin.desc { color: var(--rojo-700); }
 .fila .c-fin small { display: block; font-weight: 600; font-size: 11px; color: var(--gris); }
