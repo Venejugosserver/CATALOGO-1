@@ -1346,23 +1346,6 @@
   "destacado": false
  },
  {
-  "id": 835,
-  "codigo": "PRODT-0107",
-  "producto": "GLUP MANZANA ROJA CAJA 12 UND 1 LTS",
-  "marca": "GLUP",
-  "categoria": "bebidas",
-  "modulo": "Modulo B",
-  "unidad": "CAJA",
-  "sublinea": "REFRESCOS",
-  "precio": 8.18,
-  "descuento": 0,
-  "stock": 1,
-  "imagen": "",
-  "galeria": [],
-  "descripcion": "",
-  "destacado": false
- },
- {
   "id": 836,
   "codigo": "PTMTC08",
   "producto": "MARGARINA SIN SAL 5KG",
