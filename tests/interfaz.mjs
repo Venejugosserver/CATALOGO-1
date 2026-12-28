@@ -237,14 +237,28 @@ test('La columna Descripción por sí sola identifica el nombre de inventario y 
   assert.equal(publica.$('#grid .nombre').textContent, 'Jugo natural');
 });
 
+test('El catálogo solo ofrece Admin y Mi pedido. El enlace anterior redirige sin mostrar el formulario', async () => {
+  const { $ } = await pagina();
+  assert.equal($('.nav-acciones').querySelectorAll('button, a').length,2);
+  assert.ok($('#abrirAdmin') && $('#abrirCarrito'));
+  assert.doesNotMatch(leer('index.html') + leer('tienda.js'), /pedidos-vendedores|pedidos vendedores/i);
+  const vieja = parseHTML(leer('pedidos-vendedores.html')).document;
+  assert.equal(vieja.querySelector('meta[http-equiv="refresh"]').getAttribute('content'),'0;url=admin.html');
+  assert.equal(vieja.querySelector('form, input, script, iframe'),null);
+  assert.doesNotMatch(leer('admin.html'), /pedidos-vendedores\.html/);
+});
+
 test('Inventario incluye Pedidos vendedores y abre una única sesión privada independiente', async () => {
   const { $, click } = await pagina({ admin:true });
   const marco = $('#panelPedidos');
   assert.equal($('[data-tab="pedidos"]').hidden, false);
-  assert.equal(marco.hasAttribute('src'), false);
+  assert.equal(marco.hasAttribute('srcdoc'), false);
   click('[data-tab="pedidos"]');
   assert.equal($('#tab-pedidos').hidden, false);
-  assert.match(marco.src, /^pedidos-vendedores\.html\?v=\w+$/);
+  const interno = parseHTML(marco.getAttribute('srcdoc')).document;
+  assert.ok(interno.querySelector('#accesoPV'));
+  assert.ok(interno.querySelector('script[src^="pedidos-vendedores.js"]'));
+  assert.equal(marco.hasAttribute('src'),false);
   click('[data-tab="maestro"]');
   assert.equal($('#tab-pedidos').hidden, true);
   click('#pvIrPedidos');
@@ -303,7 +317,9 @@ test('La vista previa pide confirmar a qué día corresponde cada número y advi
   assert.match(otra.$('#pvDiasMaestro').textContent,/Viernes · 1/);
 });
 test('Panel privado muestra días del maestro, filtra el mes y permite ver el detalle', async () => {
-  const { document, HTMLElement, HTMLSelectElement } = parseHTML(leer('pedidos-vendedores.html'));
+  const admin = await pagina({admin:true});
+  admin.click('[data-tab="pedidos"]');
+  const { document, HTMLElement, HTMLSelectElement } = parseHTML(admin.$('#panelPedidos').getAttribute('srcdoc'));
   prepararDOM(HTMLElement,HTMLSelectElement);
   const $ = sel => document.querySelector(sel);
   HTMLElement.prototype.scrollIntoView = () => {};
