@@ -371,6 +371,16 @@
 .pv-integrado .pv-ancho { padding-top: 6px; }
 .pv-visitas { margin: 1rem 0 1.4rem; }
 .pv-visitas h3, #analiticaPV h3 { margin: 0 0 .45rem; color: var(--azul-900); }
+.pv-agenda-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .6rem; }
+#analiticaPV .pv-agenda-cab h3 { margin: 0; }
+#titVisitasPV { font: inherit; text-align: left; color: var(--azul-900); background: transparent; padding: 6px 0; border: 0; cursor: pointer; }
+#titVisitasPV span { color: var(--azul); }
+#titVisitasPV:is(:hover,:focus-visible) { text-decoration: underline; }
+#estadoAgendaPV { margin: .85rem 0 0; background: #edf4ff; border-left: 4px solid var(--azul); padding: .8rem 1rem; color: var(--azul-900); line-height: 1.45; }
+#estadoAgendaPV.pv-pendiente { background: #fff7e6; border-color: #b76a04; color: #5d3800; }
+#estadoAgendaPV p { font-size: .9rem; margin: .25rem 0 .5rem; }
+#estadoAgendaPV .btn { margin: .35rem .4rem 0 0; }
+#diasVisitaPV .dia-0.pv-pendiente { background: #fff7e6; color: #5d3800; border-top-color: #b76a04; }
 #diasVisitaPV { display: grid; gap: .45rem; grid-template-columns: repeat(auto-fit,minmax(104px,1fr)); margin-top: .75rem; }
 #diasVisitaPV button {
   min-height: 46px; padding: 9px 5px; background: #fff; color: var(--azul-900); border: 1px solid var(--linea);

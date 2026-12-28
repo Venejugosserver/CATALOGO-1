@@ -757,3 +757,147 @@ test('El lunes programado incluye pedidos anteriores, sin duplicar visitas ni me
   assert.equal($('#paginaPV').textContent,'1–4 de 4');
   assert.doesNotMatch($('#tablaPV').textContent,/F-6/);
 });
+
+test('El título abre la agenda aun con un conector anterior y cuatro pedidos sin día se pueden consultar', async () => {
+  const {$,ctx} = await panelPedidosPrueba();
+  ctx.Date = class extends Date { constructor(...args){ super(...(args.length?args:['2026-12-28T15:00:00Z'])); } };
+  const pedidos = ['08','09','14','28'].map((dia,i) => ({
+    id:'prueba'+i,numero:'Pedido-'+i,dia:'2026-12-'+dia,registrado_en:'2026-12-'+dia+'T12:00:00Z',
+    asignacion:{documento:'J00000010'+i,codigo:'C'+i,asesor:'Norte',diaVisita:''},
+    cliente:{nombre:'Cliente'},totales:{final:10},lineas:[]
+  }));
+  let activo = false, falla = false;
+  ctx.VJ.conector = async(accion,d)=>{
+    if(accion==='pv.sesion')return {rol:'inventario',nombre:'Inventario'};
+    if(accion==='pv.asesores')return {asesores:['Norte']};
+    if(accion==='pv.analitica')return {dias:[],asesores:[],totales:{pedidos:4,clientes:4,centavos:4000}};
+    if(accion==='pv.perfil')return {perfil:{documento:d.documento,asesor:'Norte',diaVisita:activo?'MARTES':''}};
+    assert.equal(accion,'pv.listar');
+    if(falla)throw new Error('No se pudo leer la hoja');
+    const ordenes=pedidos.filter(o=>(!d.desde||o.dia>=d.desde)&&(!d.hasta||o.dia<=d.hasta));
+    return {dias:[],total:ordenes.length,ordenes};
+  };
+  runInNewContext(leer('pedidos-vendedores.js'),ctx);
+  $('#clavePV').value='solo-prueba';
+  await $('#accesoPV').onsubmit({currentTarget:$('#accesoPV'),preventDefault(){}});
+  assert.equal($('#titVisitasPV').tagName,'BUTTON');
+  assert.equal($('#diasVisitaPV [data-visita="Sin asignar"] strong').textContent,'4');
+  await $('#titVisitasPV').onclick();
+  assert.equal($('#calVisitaPV').getAttribute('aria-pressed'),'true');
+  assert.match($('#estadoAgendaPV').textContent,/4 pedidos sin día de visita/);
+  assert.match($('#estadoAgendaPV').textContent,/columna H/);
+  assert.equal($('#estadoAgendaPV tbody').children.length,4);
+  assert.match($('#estadoAgendaPV').textContent,/Pedido-0[\s\S]*Pedido-3/);
+  assert.equal($('#diasVisitaPV [data-visita="Lunes"] strong').textContent,'0');
+  await $('#estadoAgendaPV').onclick({target:$('#estadoAgendaPV [data-visita="Sin asignar"]')});
+  assert.equal($('#listadoPV').hidden,false);
+  assert.equal($('#paginaPV').textContent,'1–4 de 4');
+  assert.equal($('#hastaPV').value,'2026-12-31');
+  assert.equal($('#desdePV').value,'2026-12-01');
+  $('#verAnalitica').onclick();
+  falla=true;
+  await $('#actualizarAgendaPV').onclick();
+  assert.match($('#estadoAgendaPV').textContent,/No se pudo leer la hoja/);
+  assert.ok($('#calendarioPV [data-fecha]'));
+  falla=false; activo=true;
+  await $('#actualizarAgendaPV').onclick();
+  assert.equal($('#diasVisitaPV [data-visita="Martes"] strong').textContent,'4');
+  assert.equal($('#diasVisitaPV [data-visita="Sin asignar"] strong').textContent,'0');
+  assert.equal($('#estadoAgendaPV tbody'),null);
+  assert.equal($('#calendarioPV [data-fecha="2026-12-15"] .monto').textContent,'2');
+  await $('#calendarioPV').onclick({target:$('#calendarioPV [data-fecha="2026-12-15"]')});
+  assert.equal($('#paginaPV').textContent,'1–2 de 2');
+  assert.match($('#tablaPV').textContent,/Pedido-1.*Pedido-2/);
+});
+
+test('Agenda del servidor muestra solo pendientes vigentes, conserva al asesor y borra la vista al salir', async () => {
+  const {$,ctx} = await panelPedidosPrueba();
+  ctx.Date = class extends Date { constructor(...args){ super(...(args.length?args:['2026-12-28T15:00:00Z'])); } };
+  const registro = {dia:'2026-12-21',registrado_en:'2026-12-21T11:00:00Z',numero:'P-A',numeroFactura:'F-A',
+    cliente:{nombre:'Cliente <prueba>'},asignacion:{asesor:'Norte'},totales:{final:1},lineas:[]};
+  const filtros=[];
+  ctx.VJ.conector = async(accion,d)=>{
+    if(accion==='pv.sesion')return {rol:'inventario',nombre:'Inventario'};
+    if(accion==='pv.asesores')return {asesores:['Norte']};
+    if(accion==='pv.analitica')return {dias:[],asesores:[{asesor:'Norte',centavos:100,pedidos:1,clientes:1}],
+      totales:{pedidos:1,clientes:1,centavos:100},visitas:[1,0,0,0,0,0,0,0],agenda:{}};
+    assert.equal(accion,'pv.listar');
+    filtros.push(d);
+    return {dias:[],total:3,ordenes:[registro,{...registro,numero:'P-B',situacion:'Anulada'},{...registro,numero:'P-C',dia:'2026-11-28'}]};
+  };
+  runInNewContext(leer('pedidos-vendedores.js'),ctx);
+  $('#clavePV').value='solo-prueba';
+  await $('#accesoPV').onsubmit({currentTarget:$('#accesoPV'),preventDefault(){}});
+  $('#vendedoresPV').onclick({target:$('#vendedoresPV [data-asesor="Norte"]')});
+  await pausa(20);
+  await $('#calVisitaPV').onclick();
+  assert.equal(filtros.at(-1).visita,'Sin asignar');
+  assert.equal(filtros.at(-1).asesor,'Norte');
+  assert.equal(filtros.at(-1).desde,'2026-12-01');
+  assert.equal(filtros.at(-1).hasta,'2026-12-31');
+  assert.equal($('#estadoAgendaPV tbody').children.length,1);
+  assert.equal($('#estadoAgendaPV tbody td:nth-child(2)').textContent,'P-A');
+  assert.equal($('#estadoAgendaPV tbody td:nth-child(3)').textContent,'F-A');
+  assert.equal($('#estadoAgendaPV tbody td:nth-child(4)').textContent,'Cliente <prueba>');
+  assert.equal($('#estadoAgendaPV prueba'),null);
+  assert.doesNotMatch($('#estadoAgendaPV').textContent,/P-B|P-C/);
+  $('#filtrosPV').reset=()=>{};
+  $('#salirPV').onclick();
+  assert.equal($('#estadoAgendaPV').textContent,'');
+  assert.equal($('#diasVisitaPV').textContent,'');
+});
+
+test('El resumen anterior separa pendientes del mes, visitas del mes siguiente y pedidos arrastrados',async()=>{
+  const {$,ctx} = await panelPedidosPrueba();
+  ctx.Date = class extends Date { constructor(...args){ super(...(args.length?args:['2026-12-28T15:00:00Z'])); } };
+  const lista=[['2026-11-30','MARTES'],['2026-11-30',''],['2026-12-29','LUNES'],['2026-12-31','']].map(([dia,diaVisita],i)=>({
+    dia,registrado_en:dia+'T12:00:00Z',asignacion:{diaVisita},cliente:{nombre:'Prueba'},numero:'N-'+i,totales:{final:5},lineas:[]
+  }));
+  ctx.VJ.conector = async(accion,d)=>{
+    if(accion==='pv.sesion')return {rol:'vendedor',nombre:'Norte'};
+    if(accion==='pv.analitica')return {dias:[],asesores:[],totales:{pedidos:2,clientes:2,centavos:1000}};
+    assert.equal(accion,'pv.listar');
+    return {dias:[],total:4,ordenes:lista};
+  };
+  runInNewContext(leer('pedidos-vendedores.js'),ctx);
+  $('#clavePV').value='solo-prueba';
+  await $('#accesoPV').onsubmit({currentTarget:$('#accesoPV'),preventDefault(){}});
+  await $('#calVisitaPV').onclick();
+  assert.equal($('#diasVisitaPV [data-visita="Martes"] strong').textContent,'1');
+  assert.equal($('#diasVisitaPV [data-visita="Sin asignar"] strong').textContent,'1');
+  assert.match($('#estadoAgendaPV').textContent,/1 pedido pasa al mes siguiente/);
+  assert.match($('#estadoAgendaPV tbody').textContent,/N-3/);
+  assert.doesNotMatch($('#estadoAgendaPV tbody').textContent,/N-1/);
+  await $('#estadoAgendaPV').onclick({target:$('#estadoAgendaPV [data-siguiente]')});
+  assert.equal($('#calendarioPV [data-fecha="2027-01-04"] .monto').textContent,'1');
+  assert.equal($('#diasVisitaPV [data-visita="Sin asignar"] strong').textContent,'0');
+});
+
+test('Al activar el Excel se actualiza la agenda abierta en la misma sesión de Admin',async()=>{
+  const app = await importarVisitas([cabVisita, cliente(101,'Martes')]);
+  const {$,ctx} = await panelPedidosPrueba();
+  ctx.Date = class extends Date { constructor(...args){ super(...(args.length?args:['2026-12-28T15:00:00Z'])); } };
+  const marco = app.$('#panelPedidos');
+  Object.defineProperty(marco,'contentDocument',{value:ctx.document});
+  ctx.frameElement = marco;
+  ctx.VJ.conector = async(accion,d)=>{
+    if(accion==='pv.sesion')return {rol:'inventario',nombre:'Inventario'};
+    if(accion==='pv.asesores')return {asesores:[]};
+    if(accion==='pv.analitica')return {dias:[],asesores:[],totales:{pedidos:1,clientes:1,centavos:100}};
+    if(accion==='pv.perfil')return {perfil:app.guardados?.[0]};
+    const o={dia:'2026-12-28',registrado_en:'2026-12-28T12:00:00Z',numero:'P-A',cliente:{nombre:'Prueba'},
+      asignacion:{documento:cliente(101)[1],codigo:'C101',asesor:'Asesor',diaVisita:''},totales:{final:1},lineas:[]};
+    return {dias:[],total:1,ordenes:[o]};
+  };
+  runInNewContext(leer('pedidos-vendedores.js'),ctx);
+  $('#clavePV').value='solo-prueba';
+  await $('#accesoPV').onsubmit({currentTarget:$('#accesoPV'),preventDefault(){}});
+  await $('#titVisitasPV').onclick();
+  assert.equal($('#diasVisitaPV [data-visita="Sin asignar"] strong').textContent,'1');
+  $('#estadoAgendaPV').onclick({target:$('#estadoAgendaPV [data-maestro]')});
+  assert.equal(app.$('#tab-maestro').hidden,false);
+  app.click('#pvImportar');
+  await pausa(50);
+  assert.equal($('#calendarioPV [data-fecha="2026-12-29"] .monto').textContent,'1');
+  assert.equal($('#diasVisitaPV [data-visita="Sin asignar"] strong').textContent,'0');
+});
