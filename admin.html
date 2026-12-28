@@ -262,7 +262,7 @@
     <section class="tab" id="tab-maestro" role="tabpanel" hidden>
       <div class="tarjeta-adm">
         <h2>Maestro de clientes</h2>
-        <p>La hoja MAESTRO CLIENTES asigna a cada RIF su ZONA, ASESOR ACTUAL y día de visita. Por defecto se lee la <strong>columna H (Día de visita)</strong>. Revisa el encabezado, el formato y el resumen antes de activar el maestro. El sector reúne MUNICIPIO, PARROQUIA y RUTA según los campos disponibles.</p>
+        <p>Selecciona el Excel completo con la hoja <strong>MAESTRO CLIENTES</strong> o <strong>MAESTRO DE CLIENTES</strong>. El sistema toma el día de visita de la <strong>columna H</strong> e incluye las filas ocultas por filtros. Verifica el total de clientes antes de activar, porque el archivo sustituye al maestro anterior.</p>
         <label class="campo"><span>Acceso privado de administración</span><input type="password" id="pvClaveAdmin" autocomplete="off"></label>
         <label class="campo"><span>Maestro de clientes (.xlsx)</span><input type="file" id="pvArchivo" accept=".xlsx"></label>
         <div id="pvVisitas" hidden>
@@ -556,6 +556,6 @@
 <script src="comun.js?v=20261223"></script>
 <script src="admin.js?v=20261228admin"></script>
 <script src="visitas.js?v=20261228nota"></script>
-<script src="maestro-clientes.js?v=20261228rif"></script>
+<script src="maestro-clientes.js?v=20261228hoja"></script>
 </body>
 </html>

@@ -185,12 +185,13 @@
     mensaje('');
     const archivo = e.target.files[0];
     if (!archivo) return;
-    mensaje('Leyendo MAESTRO CLIENTES…');
+    mensaje('Leyendo el maestro de clientes…');
     try {
       const bytes = await archivo.arrayBuffer();
       const indice = XLSX.read(bytes, { type: 'array', bookSheets: true });
-      const nombre = indice.SheetNames.find((n) => norma(n) === 'MAESTRO CLIENTES');
-      if (!nombre) throw new Error('Falta la hoja MAESTRO CLIENTES.');
+      const nombre = indice.SheetNames.find((n) => norma(n) === 'MAESTRO CLIENTES')
+        || indice.SheetNames.find((n) => norma(n) === 'MAESTRO DE CLIENTES');
+      if (!nombre) throw new Error('Falta una hoja llamada MAESTRO CLIENTES o MAESTRO DE CLIENTES.');
       const libro = XLSX.read(bytes, { type: 'array', sheets: [nombre] });
       const hoja = libro.Sheets[nombre];
       if (!hoja['!ref']) throw new Error('La hoja está vacía.');
@@ -199,6 +200,7 @@
         header: 1,
         defval: '',
         raw: false,
+        skipHidden: false,
         blankrows: true
       });
       const columnas = ['RIF', 'CODIGO CLIENTE', 'CLIENTE', 'ZONA', 'ASESOR ACTUAL'];
@@ -229,7 +231,7 @@
       origen = fuentes;
       configurarVisitas(tabla[cab]);
       mensaje(
-        filas.length +
+        'Hoja «' + nombre + '» · ' + filas.length +
           ' perfiles · ' +
           sinCodigo +
           ' sin código habilitado. La carga reemplazará el maestro activo.'
