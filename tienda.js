@@ -688,6 +688,19 @@
       <dt>Zona de cobertura</dt><dd>${esc(perfil.zona || 'Pendiente del maestro')}</dd>
       <dt>Sector</dt><dd>${esc(VJ.textoSector(perfil.sector) || 'Pendiente del maestro')}</dd>
       <dt>Día de visita</dt><dd>${esc(Visitas.texto(perfil.diaVisita))}</dd></dl>`;
+    if (!Visitas.leer(perfil.diaVisita)?.length) {
+      const actualizar = document.createElement('button');
+      actualizar.type = 'button';
+      actualizar.id = 'actualizarVisita';
+      actualizar.className = 'btn btn-mini';
+      actualizar.textContent = 'Actualizar día de visita';
+      actualizar.onclick = () => {
+        if (registrando || pedido.registro || perfil !== perfilRifActual()) return;
+        limpiarRif();
+        buscarPorRif();
+      };
+      salida.append(actualizar);
+    }
     if (!perfil.habilitado) {
       salida.insertAdjacentHTML('beforeend', '<p>Tu perfil está pendiente de activación. Contacta a tu vendedor.</p>');
     } else {

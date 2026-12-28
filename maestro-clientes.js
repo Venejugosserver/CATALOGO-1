@@ -16,6 +16,90 @@
   const colVisita = $('pvColVisita'), formato = $('pvFormatoVisita');
   const COLUMNA_H = 7; // Coordenada literal del Excel, incluso con A o B vacías.
   let origen = [], sinVisita = 0, avisoH = '';
+  const campoRif = $('pvRifVisita'), comprobar = $('pvVerificarVisita');
+  const rifConsulta = () => norma(campoRif.value).replace(/[.\s-]/g, '');
+  const rifValido = rif => /^[A-Z]?[0-9]{8,10}[A-Z0-9]{0,3}$/.test(rif);
+  let secuencia = 0, diaActivo = null, consultaEnCurso = false;
+
+  // La consulta utiliza la misma lectura que el carrito. El Excel permanece
+  // en memoria hasta que el administrador decide activar el maestro completo.
+  function diaDelExcel(rif) {
+    const salida = $('pvDiaExcel');
+    salida.textContent = '';
+    if (!registros.length || !rifValido(rif)) return null;
+    const indices = [];
+    registros.forEach(({ documento }, i) => {
+      if (documento === rif || (/^\d/.test(rif) && documento.replace(/^[A-Z]/, '') === rif)) indices.push(i);
+    });
+    if (indices.length !== 1) {
+      salida.textContent = indices.length ? 'Hay varios perfiles con ese número. Escribe la letra inicial del RIF.'
+        : 'No se encontró ese RIF en el Excel seleccionado.';
+      return null;
+    }
+    if (!/^\d+$/.test(colVisita.value)) {
+      salida.textContent = 'Selecciona la columna del día de visita para comparar el Excel.';
+      return null;
+    }
+    const i = indices[0], columna = Number(colVisita.value);
+    const { fila, numero } = origen[i];
+    const celda = XLSX.utils.encode_col(columna) + numero;
+    const valor = String(fila[columna] ?? '').trim();
+    const dia = registros[i].diaVisita;
+    const resultado = Visitas.leer(valor, formato.value) === null
+      ? 'Formato no reconocido. Revisa el formato del día de visita.' : (dia || 'Sin asignar');
+    salida.textContent = 'Excel · ' + celda + ' · ' + (valor ? '«' + valor + '»' : 'Celda vacía') + ' → ' + resultado;
+    return dia;
+  }
+  function compararDias() {
+    const rif = rifConsulta();
+    comprobar.disabled = !rifValido(rif) || consultaEnCurso || $('pvArchivo').disabled;
+    const dia = diaDelExcel(rif);
+    const comparacion = $('pvComparacion');
+    comparacion.textContent = '';
+    if (diaActivo === null || dia === null) return;
+    const coincide = dia && dia === diaActivo;
+    comparacion.classList.toggle('alerta-txt', !coincide);
+    comparacion.textContent = !dia ? 'Este cliente no tiene un día válido en el Excel. Revisa la celda y el formato.'
+      : coincide ? 'Coinciden el día del Excel y el del catálogo.'
+      : $('pvArchivo').disabled ? 'El día del catálogo no coincide con el Excel activado. Revisa la implementación de Pedidos.gs.'
+      : 'Los días no coinciden. Verifica la columna y el formato antes de activar el maestro completo.';
+  }
+  function reiniciarConsulta() {
+    secuencia++;
+    consultaEnCurso = false;
+    diaActivo = null;
+    $('pvDiaActivo').textContent = '';
+    compararDias();
+  }
+  async function verificarVisita() {
+    const documento = rifConsulta();
+    if (!rifValido(documento) || consultaEnCurso) return;
+    const turno = ++secuencia;
+    consultaEnCurso = true;
+    diaActivo = null;
+    compararDias();
+    const salida = $('pvDiaActivo');
+    salida.textContent = 'Consultando el maestro activo…';
+    try {
+      const {perfil} = await VJ.conector('pv.perfilRif', {documento});
+      if (turno !== secuencia) return;
+      if (!perfil || !Object.hasOwn(perfil,'diaVisita')) {
+        salida.textContent = 'El conector no devolvió el campo de visita. Revisa la implementación de Pedidos.gs.';
+        return;
+      }
+      diaActivo = Visitas.texto(perfil.diaVisita);
+      salida.textContent = 'Maestro activo · ' + diaActivo;
+    } catch (e) {
+      if (turno === secuencia) salida.textContent = 'Consulta fallida. ' + e.message;
+    } finally {
+      if (turno === secuencia) { consultaEnCurso = false; compararDias(); }
+    }
+  }
+  campoRif.addEventListener('input', reiniciarConsulta);
+  campoRif.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); if (!comprobar.disabled) verificarVisita(); }
+  });
+  comprobar.addEventListener('click', verificarVisita);
   function habilitarMaestro() {
     $('pvImportar').disabled = !registros.length || $('pvArchivo').disabled ||
       colVisita.value === '' || (sinVisita > 0 && !$('pvSinVisita').checked);
@@ -55,6 +139,7 @@
       $('pvDiasMaestro').appendChild(b);
     }
     $('pvAvisoVisita').hidden = !eleccion || !sinVisita;
+    compararDias();
     habilitarMaestro();
   }
   function configurarVisitas(cabeceras) {
@@ -96,6 +181,7 @@
   $('pvArchivo').addEventListener('change', async (e) => {
     const turno = ++lectura;
     limpiarVisitas();
+    compararDias();
     mensaje('');
     const archivo = e.target.files[0];
     if (!archivo) return;
@@ -251,17 +337,22 @@
     colVisita.disabled = formato.disabled = $('pvSinVisita').disabled = true;
     $('pvArchivo').disabled = true;
     $('pvImportar').disabled = true;
+    const comprobarAlActivar = diaActivo !== null || consultaEnCurso;
+    reiniciarConsulta();
+    const turnoConsulta = secuencia;
     try {
       mensaje('Cifrando y activando el maestro…');
       const r = await VJ.conector('pv.maestro', { token: token(), filas: registros }, 330000);
       mensaje('Maestro activo · ' + r.total + ' perfiles, ' + r.sinCodigo + ' sin código habilitado. ' +
         (registros.length - sinVisita) + ' con visita · ' + sinVisita + ' sin asignar.');
+      if (comprobarAlActivar && turnoConsulta === secuencia) await verificarVisita();
       limpiarVisitas();
       $('pvArchivo').value = '';
     } catch (e) {
       mensaje(e.message);
     } finally {
       $('pvArchivo').disabled = false;
+      comprobar.disabled = !rifValido(rifConsulta());
       colVisita.disabled = formato.disabled = $('pvSinVisita').disabled = false;
       habilitarMaestro();
     }
@@ -313,6 +404,8 @@
   document.addEventListener('click', (e) => {
     if (e.target.closest('#btnSalir,[data-tab]:not([data-tab="maestro"])')) {
       $('pvClaveAdmin').value = '';
+      campoRif.value = '';
+      reiniciarConsulta();
       $('pvAccesoEmitido').textContent = '';
     }
   });

@@ -279,6 +279,17 @@
           <div id="pvDiasMaestro"></div>
           <label class="opcion" id="pvAvisoVisita" hidden><input type="checkbox" id="pvSinVisita"><span>Confirmo que los perfiles sin día válido quedarán sin visita asignada en el nuevo maestro.</span></label>
         </div>
+        <h3>Comprobar día de visita por RIF</h3>
+        <p class="nota">Consulta el día que recibe el catálogo. Si seleccionas el Excel completo, también verás la celda de ese cliente antes de activar el archivo.</p>
+        <div class="pv-intro">
+          <label class="campo"><span>RIF del cliente</span><input id="pvRifVisita" autocomplete="off" autocapitalize="characters" maxlength="24" enterkeyhint="search"></label>
+          <button type="button" class="btn btn-azul" id="pvVerificarVisita" disabled>Comprobar visita</button>
+        </div>
+        <div role="status" aria-live="polite">
+          <p id="pvDiaExcel" class="nota"></p>
+          <p id="pvDiaActivo"></p>
+          <p id="pvComparacion"></p>
+        </div>
         <div class="botones"><button class="btn btn-primario" id="pvImportar" disabled>Activar maestro cifrado</button><button type="button" class="btn" id="pvIrPedidos">Abrir Pedidos vendedores</button></div>
         <p id="pvResultado" role="status" aria-live="polite"></p>
       </div>
@@ -545,6 +556,6 @@
 <script src="comun.js?v=20261223"></script>
 <script src="admin.js?v=20261228admin"></script>
 <script src="visitas.js?v=20261228nota"></script>
-<script src="maestro-clientes.js?v=20261228visitas"></script>
+<script src="maestro-clientes.js?v=20261228rif"></script>
 </body>
 </html>
