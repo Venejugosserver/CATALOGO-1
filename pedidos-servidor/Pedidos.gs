@@ -439,7 +439,46 @@ function pvEscribir(h, o) {
     h.insertColumnsAfter(h.getMaxColumns(), fila.length - h.getMaxColumns());
   h.appendRow(fila);
   const cache = pvCache();
-  if (cache) cache.remove(PV_CACHE_DIA + o.dia);
+  if (cache) cache.remove(pvPrefijoVisitas(pvProps().getProperty('PV_MAESTRO')) + o.dia);
+}
+// 0 = sin asignar. Un mismo pedido puede corresponder a más de un día de visita.
+const PV_DIAS_VISITA = ['SIN ASIGNAR','LUNES','MARTES','MIERCOLES','JUEVES','VIERNES','SABADO','DOMINGO'];
+const PV_ALIAS_VISITA = new Map();
+['','LU LUN','MA MAR','MI MIE MIER','JU JUE JUEV','VI VIE','SA SAB','DO DOM'].forEach((lista,i) => {
+  if (i) for (const k of [PV_DIAS_VISITA[i], ...lista.split(' ')]) PV_ALIAS_VISITA.set(k,i);
+});
+function pvDiasVisita(texto) {
+  const partes = pvNorm(texto).split(/[\s,.;/|+&-]+/).filter(t => t && t !== 'Y');
+  const dias = new Set(partes.map(t => PV_ALIAS_VISITA.get(t)));
+  return !dias.size || dias.has(undefined) ? [0] : [...dias];
+}
+// Solo para lectura. No altera pedidos, revisiones ni el asesor histórico.
+// Lee el maestro una vez por consulta y solo si faltan visitas en órdenes vinculadas.
+const pvPrefijoVisitas = maestro => 'pvA2|' + (maestro || '') + '|';
+function pvVisitasConsulta() {
+  const maestro = pvProps().getProperty('PV_MAESTRO');
+  const vistos = new Map();
+  let perfiles;
+  function completar(o) {
+    const a = o.asignacion;
+    if (!maestro || !a || !a.documento || !a.asesor || !a.codigo || a.codigo === '0' ||
+        (pvNorm(a.diaVisita) && pvNorm(a.diaVisita) !== 'SIN ASIGNAR')) return o;
+    if (!perfiles) {
+      const hoja = pvLibro().getSheetByName(maestro);
+      const n = hoja && hoja.getLastRow() - 1;
+      perfiles = new Map(n > 0 ? hoja.getRange(2, 1, n, 2).getValues() : []);
+    }
+    const doc = pvDoc(a.documento);
+    if (!vistos.has(doc)) {
+      const k = pvIndice('documento', doc), dato = perfiles.get(k);
+      const c = dato && pvAbrir(dato, 'cliente|' + k);
+      vistos.set(doc, c && { codigo: c.codigo, asesor: c.asesor, dia: c.diaVisita });
+    }
+    const c = vistos.get(doc);
+    if (!c || !c.dia || c.codigo !== pvCodigo(a.codigo) || pvNorm(c.asesor) !== pvNorm(a.asesor)) return o;
+    return { ...o, asignacion: { ...a, diaVisita: c.dia }, visitaDesdeMaestro: true };
+  }
+  return { completar, prefijo: pvPrefijoVisitas(maestro) };
 }
 function pvListar(d, cuenta) {
   const h = pvLibro().getSheetByName(PV_ORDENES);
@@ -463,13 +502,14 @@ function pvListar(d, cuenta) {
     );
   const offset = Math.max(0, Math.floor(Number(d.offset) || 0));
   const ordenes = [], dias = new Map(), busqueda = pvNorm(pvTexto(d.buscar, 150));
-  const visita = pvNorm(d.visita), estado = d.estado || '';
+  const visita = pvNorm(d.visita), estado = d.estado || '', visitas = pvVisitasConsulta();
+  const filtroDia = PV_DIAS_VISITA.indexOf(visita);
   if (!visita && !estado && !busqueda) {
     const seleccion = refs.slice(offset, offset + 40), porId = new Map();
-    pvLeerBloques(h, seleccion, (o, ref) => porId.set(ref.id, o));
+    pvLeerBloques(h, seleccion, (o, ref) => porId.set(ref.id, visitas.completar(o)));
     for (const ref of seleccion) ordenes.push(porId.get(ref.id));
     const conDatosSet = new Set(refs.map((r) => r.dia)), conDatos = [...conDatosSet];
-    const agregados = pvAgregados(h, todos.filter((r) => conDatosSet.has(r.dia)), conDatos);
+    const agregados = pvAgregados(h, todos.filter((r) => conDatosSet.has(r.dia)), conDatos, visitas);
     for (const dia of conDatos) {
       const agg = agregados.get(dia), resumen = { dia, cantidad: 0, centavos: 0 };
       if (agg) {
@@ -486,8 +526,9 @@ function pvListar(d, cuenta) {
   // Con filtros de contenido: descifra por bloques solo las revisiones vigentes del alcance autorizado.
   const resultados = new Set(), enMemoria = new Map();
   pvLeerBloques(h, refs, (o, ref) => {
+    o = visitas.completar(o);
     const a = o.asignacion || {}, diaVisita = a.diaVisita || 'SIN ASIGNAR';
-    if ((visita && pvNorm(diaVisita) !== visita) || (estado && estado !== pvEstadoInventario(o))) return;
+    if ((visita && !pvDiasVisita(diaVisita).includes(filtroDia)) || (estado && estado !== pvEstadoInventario(o))) return;
     const campos = [o.numero, o.numeroFactura, o.cliente.nombre, a.documento, a.codigo, a.asesor, a.zona, diaVisita];
     if (busqueda && !campos.some(x => pvNorm(x).includes(busqueda)) &&
         !(pvDoc(busqueda) && pvDoc(a.documento).includes(pvDoc(busqueda)))) return;
@@ -502,12 +543,11 @@ function pvListar(d, cuenta) {
   });
   const seleccion = refs.filter(r => resultados.has(r.id)).slice(offset, offset + 40);
   const faltan = seleccion.filter(r => !enMemoria.has(r.id));
-  pvLeerBloques(h, faltan, (o, ref) => enMemoria.set(ref.id, o));
+  pvLeerBloques(h, faltan, (o, ref) => enMemoria.set(ref.id, visitas.completar(o)));
   for (const ref of seleccion) ordenes.push(enMemoria.get(ref.id));
   return { ordenes, total: resultados.size, dias: Array.from(dias.values()).sort((a, b) => b.dia.localeCompare(a.dia)) };
 }
 /* ---------------- Caché y analítica ---------------- */
-const PV_CACHE_DIA = 'pvA1|';
 function pvCache() {
   try {
     return typeof CacheService !== 'undefined' ? CacheService.getScriptCache() : null;
@@ -553,33 +593,34 @@ const pvClienteCorto = (o) =>
   pvIndice('cliente-analitica', (o.asignacion && o.asignacion.documento) || 'sin|' + pvNorm(o.cliente && o.cliente.nombre)).slice(0, 12);
 function pvSumarDia(agg, o, asesorIdx) {
   const a = o.asignacion || {};
-  const g = agg.a[asesorIdx] || (agg.a[asesorIdx] = { n: a.asesor || 'Sin vincular', p: 0, c: 0, x: 0, cl: [] });
+  const g = agg.a[asesorIdx] || (agg.a[asesorIdx] = { n: a.asesor || 'Sin vincular', p: 0, c: 0, x: 0, cl: [], visitas: Array(8).fill(0) });
   if (o.situacion === 'Anulada') {
     g.x++;
     return;
   }
+  for (const i of pvDiasVisita(a.diaVisita)) g.visitas[i]++;
   g.p++;
   g.c += Math.round(o.totales.final * 100);
   const cl = pvClienteCorto(o);
   if (!g.cl.includes(cl)) g.cl.push(cl);
 }
 // Agregado por día (todas las cuentas). Se invalida en cada escritura de ese día.
-function pvAgregados(h, refs, dias) {
+function pvAgregados(h, refs, dias, visitas = pvVisitasConsulta()) {
   const cache = pvCache(), hoy = pvDia(Date.now()), res = new Map(), faltan = new Set();
-  const guardados = cache && dias.length ? cache.getAll(dias.map((d) => PV_CACHE_DIA + d)) : {};
+  const guardados = cache && dias.length ? cache.getAll(dias.map((d) => visitas.prefijo + d)) : {};
   for (const d of dias) {
-    const v = guardados[PV_CACHE_DIA + d];
+    const v = guardados[visitas.prefijo + d];
     if (v) res.set(d, JSON.parse(v));
     else faltan.add(d);
   }
   if (!faltan.size) return res;
   const nuevos = new Map([...faltan].map((d) => [d, { a: {} }]));
-  pvLeerBloques(h, refs.filter((r) => faltan.has(r.dia)), (o, ref) => pvSumarDia(nuevos.get(ref.dia), o, ref.asesor));
+  pvLeerBloques(h, refs.filter((r) => faltan.has(r.dia)), (o, ref) => pvSumarDia(nuevos.get(ref.dia), visitas.completar(o), ref.asesor));
   const hoyGuardar = {}, otrosGuardar = {};
   for (const [d, agg] of nuevos) {
     res.set(d, agg);
     const s = JSON.stringify(agg);
-    if (s.length < 95000) (d >= hoy ? hoyGuardar : otrosGuardar)[PV_CACHE_DIA + d] = s;
+    if (s.length < 95000) (d >= hoy ? hoyGuardar : otrosGuardar)[visitas.prefijo + d] = s;
   }
   try {
     if (cache && Object.keys(hoyGuardar).length) cache.putAll(hoyGuardar, 120);
@@ -603,7 +644,7 @@ function pvAnalitica(d, cuenta) {
   const refs = h ? [...pvIndiceOrdenes(h).values()].filter((r) => r.dia >= desde && r.dia <= hasta) : [];
   const conDatos = [...new Set(refs.map((r) => r.dia))];
   const agregados = pvAgregados(h, refs, conDatos);
-  const totalCl = new Set(), porAsesor = new Map();
+  const totalCl = new Set(), porAsesor = new Map(), visitas = Array(8).fill(0);
   let pedidos = 0, centavos = 0, anulados = 0;
   const porDia = dias.map((dia) => {
     const agg = agregados.get(dia), fila = { dia, pedidos: 0, clientes: 0, centavos: 0, anulados: 0 };
@@ -612,6 +653,7 @@ function pvAnalitica(d, cuenta) {
     for (const k of Object.keys(agg.a)) {
       if (idx && k !== idx) continue;
       const g = agg.a[k];
+      g.visitas.forEach((n,i) => { visitas[i] += n; });
       fila.pedidos += g.p;
       fila.centavos += g.c;
       fila.anulados += g.x;
@@ -631,6 +673,7 @@ function pvAnalitica(d, cuenta) {
   });
   return {
     dias: porDia,
+    visitas,
     asesores: [...porAsesor.values()]
       .map(({ cl, ...s }) => ({ ...s, clientes: cl.size }))
       .sort((a, b) => b.centavos - a.centavos),

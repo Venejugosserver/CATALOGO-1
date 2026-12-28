@@ -359,3 +359,19 @@
   #detallePV { border: 0; padding: 0; box-shadow: none; background: #fff; }
   .pv-tabla { overflow: visible; }
 }
+
+/* El calendario sigue el día de la venta. Esta distribución usa la visita del maestro. */
+.pv-integrado .pv-cab, .pv-integrado main > h1 { display: none; }
+.pv-integrado .pv-ancho { padding-top: 6px; }
+.pv-visitas { margin: 1rem 0 1.4rem; }
+.pv-visitas h3, #analiticaPV h3 { margin: 0 0 .45rem; color: var(--azul-900); }
+#diasVisitaPV { display: grid; gap: .45rem; grid-template-columns: repeat(auto-fit,minmax(104px,1fr)); margin-top: .75rem; }
+#diasVisitaPV button {
+  min-height: 46px; padding: 9px 5px; background: #fff; color: var(--azul-900); border: 1px solid var(--linea);
+  border-top: 4px solid var(--color-dia); border-radius: 0; font-size: .88rem; font-weight: 700; cursor: pointer;
+}
+#diasVisitaPV button:is(:hover,:focus-visible) { background: var(--azul-050); outline: 2px solid var(--azul); }
+#diasVisitaPV strong { display: block; font-size: 1.25rem; margin-top: .25rem; }
+.pv-origen { display: block; margin-top: 4px; color: var(--gris); }
+#tablaPV .pv-dia { white-space: nowrap; margin: 2px 0; }
+#tablaPV .dia-0, #detallePV .dia-0 { color: #172f57; background: #e7edf7; }

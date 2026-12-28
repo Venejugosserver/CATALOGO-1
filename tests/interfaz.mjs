@@ -15,8 +15,7 @@ const oculto = { ...item, id: 10, producto: 'OCULTO', codigo: 'G10', oculto: tru
 function almacen(datos = {}) {
   return { datos, getItem: k => datos[k] ?? null, setItem: (k, v) => { datos[k] = v; }, removeItem: k => { delete datos[k]; } };
 }
-async function pagina({ admin = false, articulos = [item, otro, oculto], datos = {}, local = almacen(), vista = true, url = '', remoto } = {}) {
-  const { document, Event, HTMLElement, HTMLSelectElement } = parseHTML(leer(admin ? 'admin.html' : 'index.html'));
+function prepararDOM(HTMLElement,HTMLSelectElement) {
   // LinkeDOM carece de algunas propiedades de los formularios y del motor de diseño.
   HTMLElement.prototype.scrollIntoView = () => {};
   if (!Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set) {
@@ -24,6 +23,10 @@ async function pagina({ admin = false, articulos = [item, otro, oculto], datos =
       get() { return this.querySelector('option[selected], option:checked')?.value ?? this.firstElementChild?.value; },
       set(valor) { for (const op of this.options) op.toggleAttribute('selected', op.value === valor); } });
   }
+}
+async function pagina({ admin = false, articulos = [item, otro, oculto], datos = {}, local = almacen(), vista = true, url = '', remoto } = {}) {
+  const { document, Event, HTMLElement, HTMLSelectElement } = parseHTML(leer(admin ? 'admin.html' : 'index.html'));
+  prepararDOM(HTMLElement,HTMLSelectElement);
   const $ = sel => document.querySelector(sel);
   document.activeElement = document.body;
   if (admin) $('#excelProductos').files = [];
@@ -53,7 +56,7 @@ async function pagina({ admin = false, articulos = [item, otro, oculto], datos =
     else if (valor != null) campo.value = valor;
     campo.dispatchEvent(new Event(tipo, { bubbles: true }));
   };
-  return { $, evento, escritorio, local, click: sel => evento(sel, 'click') };
+  return { $, evento, escritorio, local, ctx, click: sel => evento(sel, 'click') };
 }
 test('Ocultos, promociones, búsqueda, filtros persistentes, móvil y descuento efectivo', async () => {
   const datos = {
@@ -232,4 +235,101 @@ test('La columna Descripción por sí sola identifica el nombre de inventario y 
   assert.equal(productos[0].oculto, undefined);
   const publica = await pagina({ articulos: productos, url: '?q=JUGO' });
   assert.equal(publica.$('#grid .nombre').textContent, 'Jugo natural');
+});
+
+test('Inventario incluye Pedidos vendedores y abre una única sesión privada independiente', async () => {
+  const { $, click } = await pagina({ admin:true });
+  const marco = $('#panelPedidos');
+  assert.equal($('[data-tab="pedidos"]').hidden, false);
+  assert.equal(marco.hasAttribute('src'), false);
+  click('[data-tab="pedidos"]');
+  assert.equal($('#tab-pedidos').hidden, false);
+  assert.match(marco.src, /^pedidos-vendedores\.html\?v=\w+$/);
+  click('[data-tab="maestro"]');
+  assert.equal($('#tab-pedidos').hidden, true);
+  click('#pvIrPedidos');
+  assert.equal($('#tab-pedidos').hidden, false);
+  assert.equal($('#panelPedidos'), marco);
+});
+
+async function importarVisitas(filas) {
+  const app = await pagina({admin:true});
+  const { $, evento, ctx } = app;
+  ctx.confirm = () => true;
+  ctx.VJ.conector = async (accion, datos) => {
+    assert.equal(accion, 'pv.maestro');
+    app.guardados = datos.filas;
+    return { total:datos.filas.length, sinCodigo:0 };
+  };
+  for (const f of ['visitas.js','maestro-clientes.js']) runInNewContext(leer(f), ctx, { filename:f });
+  const libro = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(libro, XLSX.utils.aoa_to_sheet(filas), 'MAESTRO CLIENTES');
+  $('#pvArchivo').files = [{ arrayBuffer: async () => XLSX.write(libro, { type:'array', bookType:'xlsx' }) }];
+  $('#pvClaveAdmin').value = 'ejemplo-local';
+  evento('#pvArchivo','change');
+  await pausa(25);
+  return app;
+}
+const cabVisita = [null, 'RIF', 'CODIGO CLIENTE', 'CLIENTE', 'ZONA', 'ASESOR ACTUAL', 'VISITA', 'Día de visita'];
+const cliente = (n,d) => [null, 'J000000'+n, 'C'+n, 'Cliente '+n, 'Zona', 'Asesor', 'Viernes', d];
+test('La H física gana sobre VISITA incluso con A vacía, título anterior, tildes y varios días', async () => {
+  const app = await importarVisitas([[null,'Título'], cabVisita, cliente(1,'mié.'),cliente(2,'Lun / sáb, Lun'),cliente(3,'')]);
+  const { $, evento, click } = app;
+  assert.equal($('#pvColVisita').value,'7', $('#pvResultado').textContent);
+  assert.match($('#pvVistaVisita').textContent,/Columna H.*2 con visita · 1 sin asignar.*filas 5/);
+  assert.match($('#pvDiasMaestro').textContent,/Miércoles · 1/);
+  assert.equal($('#pvImportar').disabled,true);
+  evento('#pvSinVisita','change',true);
+  assert.equal($('#pvImportar').disabled,false);
+  click('#pvImportar');
+  await pausa(25);
+  assert.deepEqual(Array.from(app.guardados,r=>r.diaVisita), ['Miércoles','Lunes, Sábado','']);
+  assert.ok(app.guardados.every(r=>!('fila' in r)));
+  assert.equal($('#pvVisitas').hidden,true);
+});
+test('La vista previa pide confirmar a qué día corresponde cada número y advierte si cambia H', async () => {
+  const app = await importarVisitas([cabVisita,cliente(4,1),cliente(5,7)]);
+  const { $,evento } = app;
+  assert.equal($('#pvImportar').disabled,true);
+  assert.match($('#pvVistaVisita').textContent,/2 con formato no reconocido/);
+  evento('#pvFormatoVisita','change','lun1');
+  assert.match($('#pvDiasMaestro').textContent,/Lunes · 1.*Domingo · 1/);
+  assert.equal($('#pvImportar').disabled,false);
+  evento('#pvFormatoVisita','change','dom1');
+  assert.match($('#pvDiasMaestro').textContent,/Sábado · 1.*Domingo · 1/);
+  const otra = await importarVisitas([[...cabVisita.slice(0,7),'RUTA'],cliente(1,'R-1')]);
+  assert.equal(otra.$('#pvColVisita').value,'6');
+  assert.match(otra.$('#pvVistaVisita').textContent,/Se esperaba.*columna H/);
+  assert.match(otra.$('#pvDiasMaestro').textContent,/Viernes · 1/);
+});
+test('Panel privado muestra días del maestro, filtra el mes y permite ver el detalle', async () => {
+  const { document, HTMLElement, HTMLSelectElement } = parseHTML(leer('pedidos-vendedores.html'));
+  prepararDOM(HTMLElement,HTMLSelectElement);
+  const $ = sel => document.querySelector(sel);
+  HTMLElement.prototype.scrollIntoView = () => {};
+  const ctx = { document, addEventListener(){}, setTimeout, clearTimeout, console, crypto, URL, TextEncoder };
+  ctx.window=ctx;
+  for (const f of ['comun.js','visitas.js']) runInNewContext(leer(f),ctx,{filename:f});
+  const filtros = [];
+  ctx.VJ.esClaveAcceso = async()=>false;
+  ctx.VJ.conector = async(accion,d) => {
+    if (accion==='pv.sesion') return {rol:'vendedor',nombre:'Asesor'};
+    if (accion==='pv.analitica') return {dias:[],asesores:[],totales:{pedidos:1,clientes:1,centavos:250},visitas:[0,1,0,1,0,0,0,0]};
+    assert.equal(accion,'pv.listar');
+    filtros.push(d);
+    return {dias:[],total:1,ordenes:[{id:'p',numero:'PV-1',cliente:{nombre:'Cliente'}, dia:'2026-12-01',
+      registrado_en:'2026-12-01T10:00:00Z',asignacion:{diaVisita:'LUN / MIE'},visitaDesdeMaestro:true,lineas:[],totales:{final:2.5}}]};
+  };
+  runInNewContext(leer('pedidos-vendedores.js'),ctx);
+  $('#clavePV').value='solo-prueba';
+  await $('#accesoPV').onsubmit({currentTarget:$('#accesoPV'),preventDefault(){}});
+  assert.equal($('#verGestion').hidden,true);
+  assert.equal($('#diasVisitaPV [data-visita="Miércoles"] strong')?.textContent,'1',$('#mensajePV').textContent);
+  $('#diasVisitaPV').onclick({target:$('#diasVisitaPV [data-visita="Miércoles"]')});
+  await pausa(15);
+  assert.equal(filtros.at(-1).visita,'Miércoles');
+  assert.match(filtros.at(-1).desde,/-01$/);
+  assert.match($('#tablaPV tbody td:nth-child(2)').textContent,/Lunes.*Miércoles.*Maestro actual/);
+  await $('#tablaPV').onclick({target:$('[data-detalle]')});
+  assert.match($('#detallePV').textContent,/Día de visita.*Miércoles/);
 });
