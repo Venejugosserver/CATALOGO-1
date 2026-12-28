@@ -87,6 +87,22 @@ test('Ocultos, promociones, búsqueda, filtros persistentes, móvil y descuento 
   await pausa(140);
   assert.equal($('#totalResultados').textContent, 'Sin resultados');
 });
+test('El catálogo general queda sin encabezado al cargar y al limpiar la búsqueda', async () => {
+  const { $, evento, click } = await pagina();
+  const titulo = $('#tituloListado');
+  assert.equal(titulo.parentElement.hidden, true);
+  assert.equal(titulo.textContent, '');
+  assert.ok($('#grid .tarjeta'));
+  evento('#buscar', 'input', 'OCULTO');
+  await pausa(140);
+  assert.equal(titulo.parentElement.hidden, false);
+  assert.equal(titulo.textContent, 'Resultados para “OCULTO”');
+  assert.equal($('#grid [data-limpiar]').textContent, 'Limpiar filtros');
+  click('#grid [data-limpiar]');
+  assert.equal(titulo.parentElement.hidden, true);
+  assert.equal(titulo.textContent, '');
+  assert.ok($('#grid .tarjeta'));
+});
 test('La consulta BCV conserva la tarjeta y la cantidad elegida', async () => {
   let completar;
   const respuesta = new Promise(r => { completar = r; });

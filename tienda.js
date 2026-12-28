@@ -484,7 +484,7 @@
     if (estado.ofertas) return 'Ofertas del mes';
     if (estado.q) return `Resultados para “${estado.q}”`;
     if (estado.cat) return nombreCategoria(estado.cat);
-    return 'Todos los productos';
+    return '';
   }
   // Solo al pasar de página se conserva la lista ya filtrada y ordenada.
   let resultados = [];
@@ -495,14 +495,16 @@
     estado.pag = Math.min(estado.pag, paginas);
     const ini = (estado.pag - 1) * POR_PAGINA;
     const pagina = resultados.slice(ini, ini + POR_PAGINA);
-    $('#tituloListado').textContent = tituloListado();
+    const titulo = $('#tituloListado');
+    titulo.textContent = tituloListado();
+    titulo.parentElement.hidden = !titulo.textContent;
     $('#totalResultados').innerHTML = total
       ? `<strong>${(ini + 1).toLocaleString('es-VE')}–${(ini + pagina.length).toLocaleString('es-VE')}</strong> de <strong>${total.toLocaleString('es-VE')}</strong> productos`
       : 'Sin resultados';
     const grid = $('#grid');
     grid.setAttribute('aria-busy', 'false');
     grid.innerHTML = total ? pagina.map(tarjetaHTML).join('')
-      : `<div class="vacio" style="grid-column:1/-1"><h3>No encontramos productos con esos filtros</h3><p>Prueba con otra palabra, revisa la ortografía o quita algún filtro.</p><button class="btn btn-azul" data-limpiar>Ver todos los productos</button></div>`;
+      : `<div class="vacio" style="grid-column:1/-1"><h3>No encontramos productos con esos filtros</h3><p>Prueba con otra palabra, revisa la ortografía o quita algún filtro.</p><button class="btn btn-azul" data-limpiar>Limpiar filtros</button></div>`;
     renderPaginacion(paginas);
   }
   function renderPaginacion(paginas) {
