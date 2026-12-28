@@ -284,7 +284,7 @@ test('Inventario incluye Pedidos vendedores y abre una única sesión privada in
   assert.equal($('#panelPedidos'), marco);
 });
 
-async function importarVisitas(filas) {
+async function importarVisitas(filas, nombre = 'MAESTRO CLIENTES', preparar = () => {}) {
   const app = await pagina({admin:true});
   const { $, evento, ctx } = app;
   ctx.confirm = () => true;
@@ -295,7 +295,9 @@ async function importarVisitas(filas) {
   };
   for (const f of ['visitas.js','maestro-clientes.js']) runInNewContext(leer(f), ctx, { filename:f });
   const libro = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(libro, XLSX.utils.aoa_to_sheet(filas), 'MAESTRO CLIENTES');
+  const hoja = XLSX.utils.aoa_to_sheet(filas);
+  preparar(hoja);
+  XLSX.utils.book_append_sheet(libro, hoja, nombre);
   $('#pvArchivo').files = [{ arrayBuffer: async () => XLSX.write(libro, { type:'array', bookType:'xlsx' }) }];
   $('#pvClaveAdmin').value = 'ejemplo-local';
   evento('#pvArchivo','change');
@@ -304,6 +306,26 @@ async function importarVisitas(filas) {
 }
 const cabVisita = [null, 'RIF', 'CODIGO CLIENTE', 'CLIENTE', 'ZONA', 'ASESOR ACTUAL', 'VISITA', 'Día de visita'];
 const cliente = (n,d) => [null, 'J000000'+n, 'C'+n, 'Cliente '+n, 'Zona', 'Asesor', 'Viernes', d];
+test('El maestro filtrado mantiene la fila de H y los clientes ocultos con los dos nombres de hoja', async () => {
+  const filas = [];
+  filas[3] = ['RIF','CLIENTE','RUTA','VENDEDOR STMA','SUPERVISOR','ASESOR ACTUAL','ASESOR ESPEJO','DIA DE VISITA','TIPO DE CLIENTE','OBS','ZONA','CODIGO CLIENTE'];
+  filas[4] = ['J000000100','Cliente A','R1','','','Asesor A','-','JUEVES','','','Zona A','A01'];
+  filas[1441] = ['J000000101','Cliente B','R2','','','Asesor B','-','MARTES','','','Zona B','B01'];
+  for (const nombre of ['MAESTRO CLIENTES','MAESTRO DE CLIENTES']) {
+    const app = await importarVisitas(filas, nombre, hoja => {
+      hoja['!autofilter'] = {ref:'A4:L1442'};
+      hoja['!rows'] = [];
+      hoja['!rows'][4] = {hidden:true};
+    });
+    const { $, evento, click } = app;
+    assert.equal($('#pvColVisita').value,'7',$('#pvResultado').textContent);
+    evento('#pvRifVisita','input',filas[1441][0]);
+    assert.match($('#pvDiaExcel').textContent,/H1442.*MARTES.*Martes/);
+    click('#pvImportar');
+    await pausa(20);
+    assert.deepEqual(Array.from(app.guardados,r=>r.diaVisita), ['Jueves','Martes']);
+  }
+});
 test('La H física gana sobre VISITA incluso con A vacía, título anterior, tildes y varios días', async () => {
   const app = await importarVisitas([[null,'Título'], cabVisita, cliente(1,'mié.'),cliente(2,'Lun / sáb, Lun'),cliente(3,'')]);
   const { $, evento, click } = app;
