@@ -79,7 +79,7 @@
 .pv-body .btn-primario { background: var(--rojo-metal); color: #fff; border-color: transparent; }
 .pv-nav { margin: 0 0 1rem; }
 .pv-nav [aria-current='page'],
-#estadosPV [aria-pressed="true"] {
+.pv-nav [aria-pressed="true"] {
   background: var(--azul-metal);
   color: #fff;
   border-color: transparent;
@@ -110,7 +110,7 @@
 .pv-body .campo select:focus { border-color: var(--azul); box-shadow: 0 0 0 3px rgba(31, 79, 209, .18); outline: none; }
 .pv-filtros { align-items: end; }
 .pv-filtros .campo { margin: 0; flex: 1 1 150px; }
-#listadoPV .pv-sub { color: #405579; line-height: 1.5; }
+#analiticaPV .pv-sub, #listadoPV .pv-sub { color: #405579; line-height: 1.5; }
 #listadoPV .pv-filtros { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: .75rem; }
 #listadoPV .pv-filtros .campo { min-width: 0; }
 .pv-vacio { margin-top: 1rem; padding: 1rem; background: #eff4ff; color: #172f57; }
@@ -366,7 +366,7 @@
   .pv-tabla { overflow: visible; }
 }
 
-/* El calendario sigue el día de la venta. Esta distribución usa la visita del maestro. */
+/* Calendarios de registro y de visitas programadas. */
 .pv-integrado .pv-cab, .pv-integrado main > h1 { display: none; }
 .pv-integrado .pv-ancho { padding-top: 6px; }
 .pv-visitas { margin: 1rem 0 1.4rem; }

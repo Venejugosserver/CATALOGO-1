@@ -908,7 +908,7 @@
     });
     const perfil = envioAnterior ? (perfilActivo?.clave === clavePerfil(pedido.cliente) ? perfilActivo.perfil : null) : perfilRifActual();
     const asignacion = perfil && { asesor: perfil.asesor, zona: perfil.zona, sector: perfil.sector, diaVisita: perfil.diaVisita };
-    return { lineas, asignacion, totales: totales(), descPedido: VJ.limitarDescuento(pedido.descPedido || 0), tasa: tasa ? { tasa: tasa.tasa, fecha: tasa.fecha } : null, cliente: { ...identificacionCliente(pedido.cliente), nombre: perfil?.nombre || '' }, vendedor: pedido.vendedor || null };
+    return { dia: Visitas.diaPedido({registrado_en:new Date()}), lineas, asignacion, totales: totales(), descPedido: VJ.limitarDescuento(pedido.descPedido || 0), tasa: tasa ? { tasa: tasa.tasa, fecha: tasa.fecha } : null, cliente: { ...identificacionCliente(pedido.cliente), nombre: perfil?.nombre || '' }, vendedor: pedido.vendedor || null };
   }
   const bsDe = (usd, s) => s.tasa ? VJ.dineroBs(VJ.bolivares(usd, s.tasa.tasa)) : '';
   const fechaLarga = iso => { try { return new Date(iso).toLocaleString('es-VE', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
@@ -1120,6 +1120,7 @@
         if (!modoAnterior && !c.asesor) throw new Error('Selecciona el vendedor asignado al cliente.');
         perfil = modoAnterior ? null : await verificarPerfil(c);
       }
+      const turno = Visitas.programar(sn.dia, perfil?.diaVisita);
       const descuento = sn.lineas.some(l => l.dv>0) || sn.descPedido>0;
       const credencial = descuento ? `<div class="autorizacion-envio"><label class="campo"><span>Clave de autorización del descuento</span><input type="password" id="pvAutorizar" autocomplete="off" aria-describedby="ayudaAutorizacion"></label><small id="ayudaAutorizacion">Usa el acceso privado del asesor o de administración.</small></div>` : '';
       let token = '';
@@ -1129,6 +1130,7 @@
           ${perfil.zona ? `<dt>Zona</dt><dd>${esc(perfil.zona)}</dd>` : ''}
           ${VJ.textoSector(perfil.sector) ? `<dt>Sector</dt><dd>${esc(VJ.textoSector(perfil.sector))}</dd>` : ''}
           <dt>Día de visita</dt><dd>${esc(Visitas.texto(perfil.diaVisita))}</dd>` : ''}
+          ${turno ? `<dt>Visita programada</dt><dd>${esc(turno.texto)}</dd>` : ''}
           <dt>Documento</dt><dd>${esc(c.documento)}</dd>
           ${descuento && sn.vendedor ? `<dt>Responsable del descuento</dt><dd>${esc(sn.vendedor.nombre)}</dd>` : ''}
         </dl>
