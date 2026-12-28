@@ -10025,7 +10025,8 @@
   "imagen": "",
   "galeria": [],
   "descripcion": "",
-  "destacado": false
+  "destacado": false,
+  "oculto": true
  },
  {
   "id": 339,
