@@ -441,7 +441,7 @@ function pvEscribir(h, o) {
   const cache = pvCache();
   if (cache) cache.remove(pvPrefijoVisitas(pvProps().getProperty('PV_MAESTRO')) + o.dia);
 }
-// 0 = sin asignar. Un mismo pedido puede corresponder a más de un día de visita.
+// 0 = sin asignar. El maestro puede indicar varias opciones de visita.
 const PV_DIAS_VISITA = ['SIN ASIGNAR','LUNES','MARTES','MIERCOLES','JUEVES','VIERNES','SABADO','DOMINGO'];
 const PV_ALIAS_VISITA = new Map();
 ['','LU LUN','MA MAR','MI MIE MIER','JU JUE JUEV','VI VIE','SA SAB','DO DOM'].forEach((lista,i) => {
@@ -452,9 +452,21 @@ function pvDiasVisita(texto) {
   const dias = new Set(partes.map(t => PV_ALIAS_VISITA.get(t)));
   return !dias.size || dias.has(undefined) ? [0] : [...dias];
 }
+// La venta conserva su fecha de Caracas. La agenda elige una sola fecha, de hoy a seis días.
+function pvDesplazar(iso, dias) {
+  const f = new Date(iso + 'T00:00:00Z');
+  if (!Number.isFinite(f.getTime()) || f.toISOString().slice(0,10) !== iso) pvFalla('Revisa el intervalo de fechas.');
+  f.setUTCDate(f.getUTCDate() + dias);
+  return f.toISOString().slice(0,10);
+}
+function pvProgramar(iso, opciones) {
+  if (!opciones[0]) return '';
+  const inicio = new Date(iso + 'T00:00:00Z').getUTCDay() || 7;
+  return pvDesplazar(iso, Math.min(...opciones.map(n => (n - inicio + 7) % 7)));
+}
 // Solo para lectura. No altera pedidos, revisiones ni el asesor histórico.
 // Lee el maestro una vez por consulta y solo si faltan visitas en órdenes vinculadas.
-const pvPrefijoVisitas = maestro => 'pvA2|' + (maestro || '') + '|';
+const pvPrefijoVisitas = maestro => 'pvA3|' + (maestro || '') + '|';
 function pvVisitasConsulta() {
   const maestro = pvProps().getProperty('PV_MAESTRO');
   const vistos = new Map();
@@ -495,10 +507,12 @@ function pvListar(d, cuenta) {
   const asesor = cuenta.rol === 'vendedor' ? cuenta.nombre : pvTexto(d.asesor, 100);
   const idx = idxAsesor(asesor);
   const todos = [...pvIndiceOrdenes(h).values()];
+  const programada = d.programada === true;
+  const inicio = programada && desde ? pvDesplazar(desde, -6) : desde;
   const refs = todos
     .filter(
       // r.dia es la fecha local de Caracas. Se filtra antes de paginar y calcular totales.
-      (r) => (!desde || r.dia >= desde) && (!hasta || r.dia <= hasta) && (!idx || r.asesor === idx) &&
+      (r) => (!inicio || r.dia >= inicio) && (!hasta || r.dia <= hasta) && (!idx || r.asesor === idx) &&
         (!diaPedido || (new Date(r.dia + 'T00:00:00Z').getUTCDay() || 7) === diaPedido)
     )
     .sort(
@@ -509,7 +523,7 @@ function pvListar(d, cuenta) {
   const ordenes = [], dias = new Map(), busqueda = pvNorm(pvTexto(d.buscar, 150));
   const visita = pvNorm(d.visita), estado = d.estado || '', visitas = pvVisitasConsulta();
   const filtroDia = PV_DIAS_VISITA.indexOf(visita);
-  if (!visita && !estado && !busqueda) {
+  if (!programada && !visita && !estado && !busqueda) {
     const seleccion = refs.slice(offset, offset + 40), porId = new Map();
     pvLeerBloques(h, seleccion, (o, ref) => porId.set(ref.id, visitas.completar(o)));
     for (const ref of seleccion) ordenes.push(porId.get(ref.id));
@@ -529,28 +543,35 @@ function pvListar(d, cuenta) {
     return { ordenes, total: refs.length, diaPedidoAplicado: diaPedido, dias: Array.from(dias.values()).sort((a, b) => b.dia.localeCompare(a.dia)) };
   }
   // Con filtros de contenido: descifra por bloques solo las revisiones vigentes del alcance autorizado.
-  const resultados = new Set(), enMemoria = new Map();
+  const resultados = new Map(), enMemoria = new Map();
   pvLeerBloques(h, refs, (o, ref) => {
     o = visitas.completar(o);
     const a = o.asignacion || {}, diaVisita = a.diaVisita || 'SIN ASIGNAR';
-    if ((visita && !pvDiasVisita(diaVisita).includes(filtroDia)) || (estado && estado !== pvEstadoInventario(o))) return;
+    if (estado && estado !== pvEstadoInventario(o)) return;
+    const opciones = pvDiasVisita(diaVisita);
+    const dia = programada ? pvProgramar(ref.dia, opciones) : ref.dia;
+    if (programada && (!dia || (desde && dia < desde) || (hasta && dia > hasta))) return;
+    if (visita && (programada ? (new Date(dia + 'T00:00:00Z').getUTCDay() || 7) !== filtroDia : !opciones.includes(filtroDia))) return;
     const campos = [o.numero, o.numeroFactura, o.cliente.nombre, a.documento, a.codigo, a.asesor, a.zona, diaVisita];
     if (busqueda && !campos.some(x => pvNorm(x).includes(busqueda)) &&
         !(pvDoc(busqueda) && pvDoc(a.documento).includes(pvDoc(busqueda)))) return;
-    const resumen = dias.get(o.dia) || { dia: o.dia, cantidad: 0, centavos: 0 };
+    const resumen = dias.get(dia) || { dia, cantidad: 0, centavos: 0 };
     if (o.situacion !== 'Anulada') {
       resumen.cantidad++;
       resumen.centavos += Math.round(o.totales.final * 100);
     }
-    dias.set(o.dia, resumen);
-    resultados.add(ref.id);
+    dias.set(dia, resumen);
+    resultados.set(ref.id, dia);
     if (enMemoria.size < 200) enMemoria.set(ref.id, o);
   });
-  const seleccion = refs.filter(r => resultados.has(r.id)).slice(offset, offset + 40);
+  const filtradas = refs.filter(r => resultados.has(r.id));
+  if (programada) filtradas.sort((a,b) => resultados.get(a.id).localeCompare(resultados.get(b.id)));
+  const seleccion = filtradas.slice(offset, offset + 40);
   const faltan = seleccion.filter(r => !enMemoria.has(r.id));
   pvLeerBloques(h, faltan, (o, ref) => enMemoria.set(ref.id, visitas.completar(o)));
   for (const ref of seleccion) ordenes.push(enMemoria.get(ref.id));
-  return { ordenes, total: resultados.size, diaPedidoAplicado: diaPedido, dias: Array.from(dias.values()).sort((a, b) => b.dia.localeCompare(a.dia)) };
+  return { ordenes, total: resultados.size, diaPedidoAplicado: diaPedido, programadaAplicada: programada,
+    dias: Array.from(dias.values()).sort((a, b) => programada ? a.dia.localeCompare(b.dia) : b.dia.localeCompare(a.dia)) };
 }
 /* ---------------- Caché y analítica ---------------- */
 function pvCache() {
@@ -598,12 +619,14 @@ const pvClienteCorto = (o) =>
   pvIndice('cliente-analitica', (o.asignacion && o.asignacion.documento) || 'sin|' + pvNorm(o.cliente && o.cliente.nombre)).slice(0, 12);
 function pvSumarDia(agg, o, asesorIdx) {
   const a = o.asignacion || {};
-  const g = agg.a[asesorIdx] || (agg.a[asesorIdx] = { n: a.asesor || 'Sin vincular', p: 0, c: 0, x: 0, cl: [], visitas: Array(8).fill(0) });
+  const g = agg.a[asesorIdx] || (agg.a[asesorIdx] = { n: a.asesor || 'Sin vincular', p: 0, c: 0, x: 0, cl: [], visitas: Array(8).fill(0), agenda: {} });
   if (o.situacion === 'Anulada') {
     g.x++;
     return;
   }
-  for (const i of pvDiasVisita(a.diaVisita)) g.visitas[i]++;
+  const opciones = pvDiasVisita(a.diaVisita), cita = pvProgramar(o.dia, opciones);
+  for (const i of opciones) g.visitas[i]++;
+  if (cita) g.agenda[cita] = (g.agenda[cita] || 0) + 1;
   g.p++;
   g.c += Math.round(o.totales.final * 100);
   const cl = pvClienteCorto(o);
@@ -646,9 +669,21 @@ function pvAnalitica(d, cuenta) {
   const asesor = cuenta.rol === 'vendedor' ? cuenta.nombre : pvTexto(d.asesor, 100);
   const idx = idxAsesor(asesor);
   const h = pvLibro().getSheetByName(PV_ORDENES);
-  const refs = h ? [...pvIndiceOrdenes(h).values()].filter((r) => r.dia >= desde && r.dia <= hasta) : [];
+  const inicio = pvDesplazar(desde, -6);
+  const refs = h ? [...pvIndiceOrdenes(h).values()].filter((r) => r.dia >= inicio && r.dia <= hasta) : [];
   const conDatos = [...new Set(refs.map((r) => r.dia))];
   const agregados = pvAgregados(h, refs, conDatos);
+  // Solo la agenda incorpora registros anteriores al mes. Las ventas siguen su fecha original.
+  const agenda = {};
+  for (const agg of agregados.values()) {
+    for (const k of Object.keys(agg.a)) {
+      if (idx && k !== idx) continue;
+      const citas = agg.a[k].agenda;
+      for (const fecha of Object.keys(citas)) {
+        if (fecha >= desde && fecha <= hasta) agenda[fecha] = (agenda[fecha] || 0) + citas[fecha];
+      }
+    }
+  }
   const totalCl = new Set(), porAsesor = new Map(), visitas = Array(8).fill(0);
   let pedidos = 0, centavos = 0, anulados = 0;
   const porDia = dias.map((dia) => {
@@ -677,7 +712,7 @@ function pvAnalitica(d, cuenta) {
     return fila;
   });
   return {
-    dias: porDia,
+    dias: porDia, agenda,
     visitas,
     asesores: [...porAsesor.values()]
       .map(({ cl, ...s }) => ({ ...s, clientes: cl.size }))

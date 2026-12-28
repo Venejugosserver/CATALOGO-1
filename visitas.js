@@ -29,11 +29,39 @@
     if (!lista) return 'Revisar · ' + String(valor).trim();
     return lista.join(', ') || 'Sin asignar';
   }
+  const caracas = new Intl.DateTimeFormat('en-CA', {
+    timeZone:'America/Caracas', year:'numeric', month:'2-digit', day:'2-digit'
+  });
+  function diaPedido(o) {
+    if (o.dia) return o.dia;
+    if (!o.registrado_en) return '';
+    const instante = new Date(o.registrado_en);
+    if (!Number.isFinite(instante.getTime())) return '';
+    const partes = Object.fromEntries(caracas.formatToParts(instante).map(p => [p.type, p.value]));
+    return [partes.year, partes.month, partes.day].join('-');
+  }
+  // Solo se hace aritmética sobre el día civil de Caracas, sin moverlo por el huso del navegador.
+  function desplazar(iso, dias) {
+    const f = new Date(iso + 'T00:00:00Z');
+    if (!Number.isFinite(f.getTime()) || f.toISOString().slice(0,10) !== iso) return '';
+    f.setUTCDate(f.getUTCDate() + dias);
+    return f.toISOString().slice(0,10);
+  }
+  function programar(iso, valor) {
+    const opciones = leer(valor);
+    if (!opciones?.length || !desplazar(iso, 0)) return null;
+    const inicio = (new Date(iso + 'T00:00:00Z').getUTCDay() + 6) % 7;
+    const espera = Math.min(...opciones.map(d => (dias.indexOf(d) - inicio + 7) % 7));
+    const fecha = desplazar(iso, espera), dia = dias[(inicio + espera) % 7];
+    return {fecha, dia, texto: dia + ' ' + fecha.split('-').reverse().join('/')};
+  }
+  const cita = o => programar(diaPedido(o), o.asignacion?.diaVisita);
   // La asignación es del maestro. Nunca se guarda dentro del comentario editable.
   function notaPedido(orden) {
     const visita = orden.asignacion ? 'Día de visita: ' + texto(orden.asignacion.diaVisita) : '';
     const comentario = String(orden.cliente?.nota || '').trim();
-    return [visita, comentario].filter(Boolean).join('\n');
+    const turno = cita(orden);
+    return [visita, turno && 'Visita programada: ' + turno.texto, comentario].filter(Boolean).join('\n');
   }
-  window.Visitas = { dias, leer, esCabecera, texto, notaPedido };
+  window.Visitas = { dias, leer, esCabecera, texto, diaPedido, desplazar, programar, cita, notaPedido };
 })();

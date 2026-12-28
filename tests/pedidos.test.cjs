@@ -752,3 +752,44 @@ if (require.main === module)
     call({accion:'pv.anular',token:admin,id:nueva.id,version:1,motivo:'Prueba'});
     assert.equal(mes().visitas[3],0);
   });
+
+if (require.main === module)
+  test('Agenda por fecha de visita respeta el rol, el mes y las anulaciones sin trasladar la venta', () => {
+    const { call, admin, hojas } = entorno();
+    const dia = new Date(Date.now() - 4*3600000).toISOString().slice(0,10);
+    const fecha = n => new Date(Date.parse(dia) + n * 86400000).toISOString().slice(0,10);
+    const semana = ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+    const nombre = n => semana[new Date(fecha(n)).getUTCDay()];
+    const perfil = { documento:'J100000011', codigo:'C1', nombre:'Cliente', zona:'Zona', asesor:'A Norte' };
+    const alta = diaVisita => {
+      call({accion:'pv.maestro', token:admin, filas:[{...perfil,diaVisita}]});
+      return call({accion:'pv.registrar', documento:perfil.documento, codigo:perfil.codigo,
+        pedido:{id:crypto.randomUUID(),lineas:[{id:1,q:1}]}}).orden;
+    };
+    const futuro = alta(nombre(6)), antes = alta(nombre(4)+' / '+nombre(2)), hoy = alta(nombre(0));
+    alta('');
+    const ref = JSON.stringify(hojas.PV_Ordenes.filas);
+    const v = call({accion:'pv.acceso',token:admin,asesor:perfil.asesor,tope:0}).token;
+    const otro = call({accion:'pv.acceso',token:admin,asesor:'Otro',tope:0}).token;
+    const lista = (n,token=v,extra={}) => call({accion:'pv.listar',programada:true,desde:fecha(n),hasta:fecha(n),token,...extra});
+    const mes = (n,token=v) => call({accion:'pv.analitica',desde:fecha(n),hasta:fecha(n),token});
+    assert.equal(lista(6).programadaAplicada,true);
+    assert.equal(lista(6).ordenes[0].id,futuro.id);
+    assert.equal(lista(6).ordenes[0].dia,dia);
+    assert.equal(lista(6).dias[0].dia,fecha(6));
+    assert.equal(lista(6,otro).total,0);
+    assert.equal(lista(6,v,{visita:nombre(0)}).total,0);
+    assert.equal(lista(0).ordenes[0].id,hoy.id);
+    assert.equal(lista(2,v,{visita:nombre(2)}).ordenes[0].id,antes.id);
+    assert.equal(lista(4).total,0);
+    assert.equal(lista(0,v,{hasta:fecha(7)}).total,3);
+    assert.equal(mes(0).totales.pedidos,4);
+    assert.equal(mes(0).agenda[dia],1);
+    assert.equal(mes(6).totales.pedidos,0);
+    assert.equal(mes(6).agenda[fecha(6)],1);
+    assert.equal(mes(6,otro).agenda[fecha(6)],undefined);
+    assert.equal(JSON.stringify(hojas.PV_Ordenes.filas),ref);
+    call({accion:'pv.anular',token:admin,id:futuro.id,version:1,motivo:'Prueba'});
+    assert.equal(mes(6).agenda[fecha(6)],undefined);
+    assert.equal(lista(6).dias[0].cantidad,0);
+  });

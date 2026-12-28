@@ -508,6 +508,7 @@ test('La nota lleva los días de H desde el Excel hasta el borrador, confirmaci�
   click('[data-vendedor="registrar"]');
   const modal = $('dialog.confirmar-prepedido');
   assert.match(modal.textContent,/Día de visita\s*Miércoles, Sábado/);
+  assert.match(modal.textContent,/Visita programada\s*(Miércoles|Sábado) \d\d\/\d\d\/\d{4}/);
   modal.returnValue = 'si';
   modal.dispatchEvent(new Event('close'));
   await pausa(50);
@@ -520,6 +521,7 @@ test('La nota lleva los días de H desde el Excel hasta el borrador, confirmaci�
   await pausa(15);
   for (const salida of [texto, imagen]) {
     assert.match(salida,/Nota del pedido[\s\S]*Día de visita: Miércoles, Sábado/);
+    assert.match(salida,/Visita programada: (Miércoles|Sábado) \d\d\/\d\d\/\d{4}/);
     assert.equal(salida.split('Día de visita').length,2);
   }
 });
@@ -533,7 +535,7 @@ test('La visita se compone sin modificar la observación ni deducir días de la 
   assert.equal(notaPedido({cliente}),cliente.nota);
   assert.equal(notaPedido({}),'');
   orden.asignacion.diaVisita = 'MIE, MIE';
-  assert.equal(notaPedido(orden),'Día de visita: Miércoles\nEntregar en portería');
+  assert.equal(notaPedido(orden),'Día de visita: Miércoles\nVisita programada: Miércoles 02/12/2026\nEntregar en portería');
 });
 async function panelPedidosPrueba() {
   const admin = await pagina({admin:true});
@@ -630,16 +632,17 @@ test('El conector anterior completa las visitas de órdenes vinculadas solo con 
 });
 test('Panel privado muestra días del maestro, filtra el mes y permite ver el detalle', async () => {
   const { $,ctx } = await panelPedidosPrueba();
+  ctx.Date = class extends Date { constructor(...args){ super(...(args.length?args:['2026-12-28T15:00:00Z'])); } };
   const filtros = [];
   let rol = 'vendedor';
   ctx.VJ.esClaveAcceso = async()=>false;
   ctx.VJ.conector = async(accion,d) => {
     if (accion==='pv.sesion') return {rol,nombre:'Asesor'};
     if (accion==='pv.asesores') return {asesores:[]};
-    if (accion==='pv.analitica') return {dias:[],asesores:[],totales:{pedidos:1,clientes:1,centavos:250},visitas:[0,1,0,1,0,0,0,0]};
+    if (accion==='pv.analitica') return {dias:[],asesores:[],totales:{pedidos:1,clientes:1,centavos:250},visitas:[0,1,0,1,0,0,0,0],agenda:{'2026-12-02':1}};
     assert.equal(accion,'pv.listar');
     filtros.push(d);
-    return {dias:[],total:1,ordenes:[{id:'p',numero:'PV-1',cliente:{nombre:'Cliente',nota:'Tocar <timbre>'}, dia:'2026-12-01',
+    return {dias:[],programadaAplicada:d.programada,total:1,ordenes:[{id:'p',numero:'PV-1',cliente:{nombre:'Cliente',nota:'Tocar <timbre>'}, dia:'2026-12-01',
       registrado_en:'2026-12-01T10:00:00Z',asignacion:{diaVisita:'LUN / MIE'},visitaDesdeMaestro:true,lineas:[],totales:{final:2.5}}]};
   };
   runInNewContext(leer('pedidos-vendedores.js'),ctx);
@@ -647,11 +650,25 @@ test('Panel privado muestra días del maestro, filtra el mes y permite ver el de
   await $('#accesoPV').onsubmit({currentTarget:$('#accesoPV'),preventDefault(){}});
   assert.equal($('#verGestion').hidden,true);
   assert.equal($('#diasVisitaPV [data-visita="Miércoles"] strong')?.textContent,'1',$('#mensajePV').textContent);
+  assert.equal($('#diasVisitaPV [data-visita="Lunes"] strong').textContent,'0');
+  await $('#calVisitaPV').onclick();
+  const fecha = $('#calendarioPV [data-fecha="2026-12-02"]');
+  assert.equal(fecha.querySelector('.monto').textContent,'1');
+  await $('#calendarioPV').onclick({target:fecha});
+  assert.equal(filtros.at(-1).desde,'2026-12-02');
+  assert.equal(filtros.at(-1).hasta,'2026-12-02');
+  assert.equal(filtros.at(-1).programada,true);
+  assert.equal(filtros.at(-1).visita,'Miércoles');
+  await $('#calRegistroPV').onclick();
+  await $('#calendarioPV').onclick({target:$('#calendarioPV [data-fecha="2026-12-01"]')});
+  assert.equal(filtros.at(-1).programada,false);
+  assert.equal(filtros.at(-1).visita,'');
   $('#diasVisitaPV').onclick({target:$('#diasVisitaPV [data-visita="Miércoles"]')});
   await pausa(15);
   assert.equal(filtros.at(-1).visita,'Miércoles');
   assert.match(filtros.at(-1).desde,/-01$/);
-  assert.match($('#tablaPV tbody td:nth-child(2)').textContent,/Lunes.*Miércoles.*Maestro actual/);
+  assert.match($('#tablaPV tbody td:nth-child(2)').textContent,/Miércoles.*02\/12\/2026.*Maestro actual/);
+  assert.doesNotMatch($('#tablaPV tbody td:nth-child(2)').textContent,/Lunes/);
   await $('#tablaPV').onclick({target:$('[data-detalle]')});
   assert.match($('#detallePV').textContent,/Día de visita.*Miércoles/);
   const nota = $('#detallePV .nota-pedido');
@@ -666,4 +683,77 @@ test('Panel privado muestra días del maestro, filtra el mes y permite ver el de
   $('#gestionarPV').onclick();
   assert.match($('#editorPV .nota-pedido').textContent,/Día de visita:.*Lunes.*Miércoles/);
   assert.equal($('#notaPV').value,'Tocar <timbre>');
+});
+
+test('Una visita programada por pedido, desde el día de Caracas e incluidos domingos y cambios de año', () => {
+  const ctx = {window:{}};
+  runInNewContext(leer('visitas.js'),ctx);
+  const V = ctx.window.Visitas;
+  const cita = (dia, diaVisita) => V.programar(dia, diaVisita)?.fecha;
+  assert.equal(cita('2026-12-28','LUNES'),'2026-12-28');
+  assert.equal(cita('2026-12-29','Lunes'),'2027-01-04');
+  assert.equal(cita('2027-01-03','LUN'),'2027-01-04');
+  assert.equal(cita('2027-01-03','DOM / LUN'),'2027-01-03');
+  assert.equal(cita('2026-12-28','MARTES'),'2026-12-29');
+  assert.equal(cita('2028-02-28','MIÉ / MAR'),'2028-02-29');
+  assert.equal(cita('2026-12-28',''),undefined);
+  assert.equal(cita('2026-12-28','OTRO'),undefined);
+  assert.equal(cita('2026-02-31','Lunes'),undefined);
+  assert.equal(cita('','Martes'),undefined);
+  assert.equal(V.diaPedido({registrado_en:'2026-12-29T03:59:59Z'}),'2026-12-28');
+  assert.equal(V.diaPedido({registrado_en:'2026-12-29T04:00:00Z'}),'2026-12-29');
+  for(let i=0;i<7;i++) for(let j=0;j<7;j++){
+    const origen = V.desplazar('2026-12-28',i);
+    assert.equal(cita(origen,V.dias[j]),V.desplazar('2026-12-28',j+(j<i?7:0)));
+  }
+});
+
+test('El lunes programado incluye pedidos anteriores, sin duplicar visitas ni mezclar otras semanas', async () => {
+  const {$,ctx} = await panelPedidosPrueba();
+  ctx.Date = class extends Date { constructor(...args){ super(...(args.length?args:['2027-01-03T15:00:00Z'])); } };
+  const pedidos = [['2026-12-28','LUN'],['2026-12-29','LUN'],['2026-12-30','LUN / MIÉ'],
+    ['2027-01-03','LUN / MIÉ'],['2027-01-04','LUN'],['2027-01-04','MAR'],['2027-01-04',''],
+    ['2027-01-05','LUN']].map(([dia,diaVisita],i)=>({id:String(i),numero:'N-'+i,numeroFactura:'F-'+i,
+      dia,registrado_en:dia+'T12:00:00Z',asignacion:{diaVisita},cliente:{nombre:'Cliente'},lineas:[],totales:{final:10}}));
+  let remoto;
+  ctx.VJ.conector = async(accion,d)=>{
+    if(accion==='pv.sesion')return {rol:'vendedor',nombre:'Asesor'};
+    if(accion==='pv.analitica')return {dias:[],asesores:[],totales:{pedidos:0,clientes:0,centavos:0},visitas:Array(8).fill(0)};
+    assert.equal(accion,'pv.listar');
+    remoto = d;
+    const ordenes = pedidos.filter(o=>(!d.desde||o.dia>=d.desde)&&(!d.hasta||o.dia<=d.hasta));
+    return {dias:[],total:ordenes.length,ordenes};
+  };
+  runInNewContext(leer('pedidos-vendedores.js'),ctx);
+  $('#clavePV').value='solo-prueba';
+  await $('#accesoPV').onsubmit({currentTarget:$('#accesoPV'),preventDefault(){}});
+  $('#desdePV').value=$('#hastaPV').value='2027-01-04';
+  $('#visitaPV').value='Lunes';
+  await $('#visitaPV').onchange();
+  assert.equal(remoto.desde,'2026-12-29');
+  assert.equal(remoto.hasta,'2027-01-04');
+  assert.equal($('#paginaPV').textContent,'1–3 de 3');
+  assert.match($('#tablaPV').textContent,/F-1.*F-3.*F-4/);
+  assert.doesNotMatch($('#tablaPV').textContent,/F-[02567]/);
+  assert.match($('#totalesPV').textContent,/04\/01\/2027/);
+  assert.match($('#tablaPV').textContent,/04\/01\/2027/);
+  await $('#tablaPV').onclick({target:$('[data-detalle]')});
+  assert.match($('#detallePV .nota-pedido').textContent,/Visita programada: Lunes 04\/01\/2027/);
+  $('#desdePV').value='2026-12-28';
+  $('#hastaPV').value='2027-01-11';
+  await $('#visitaPV').onchange();
+  assert.equal($('#totalesPV tbody').children.length,3);
+  assert.equal($('#paginaPV').textContent,'1–5 de 5');
+  await $('#calVisitaPV').onclick();
+  const lunes = $('#calendarioPV [data-fecha="2027-01-04"]');
+  assert.equal(lunes.querySelector('.monto').textContent,'3');
+  assert.equal($('#diasVisitaPV [data-visita="Lunes"] strong').textContent,'4');
+  await $('#calendarioPV').onclick({target:lunes});
+  assert.equal($('#paginaPV').textContent,'1–3 de 3');
+  assert.equal($('#visitaPV').value,'Lunes');
+  $('#visitaPV').value='Programadas';
+  $('#hastaPV').value='2027-01-05';
+  await $('#visitaPV').onchange();
+  assert.equal($('#paginaPV').textContent,'1–4 de 4');
+  assert.doesNotMatch($('#tablaPV').textContent,/F-6/);
 });
