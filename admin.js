@@ -1759,7 +1759,7 @@
     if (e.tasa) resumen.push(`tasa BCV (${VJ.dineroBs(tasa.tasa)})`);
     if (e.fotos) resumen.push(`${e.fotos} foto(s) nuevas`);
     cuerpo.innerHTML = `<div class="cuerpo-publicar">
-      <p>Se publicará en <strong>${esc(cfg().owner)}/${esc(cfg().repo)}</strong> (rama ${esc(cfg().branch)}): ${esc(resumen.join(', '))}.</p>
+      <p><strong>${esc(cfg().owner)}/${esc(cfg().repo)}</strong> (rama ${esc(cfg().branch)}) · ${esc(resumen.join(', '))}</p>
       ${errores.length ? `<div class="val-error"><h3>Hay que corregir antes de publicar</h3><ul class="lista-val">${errores.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
       ${avisos.length ? `<div class="val-aviso"><h3>Revisa (no impide publicar)</h3><ul class="lista-val">${avisos.slice(0, 30).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
       ${!errores.length && !avisos.length ? '<div class="val-ok"><h3>Todo en orden ✓</h3></div>' : ''}
@@ -1892,23 +1892,37 @@
         const completa = rutaRepo(r);
         if (!enUso.has(r) && enRepo.has(completa) && carpetas.some(cp => completa.startsWith(cp))) { entradas.push({ path: completa, mode: '100644', type: 'blob', sha: null }); borradas++; }
       }
-      marca(2, 'hecho', borradas ? `${borradas} foto(s) antiguas eliminadas` : '');
-      if (!entradas.length) throw new Error('No había diferencias con lo publicado.');
+      const sinDiferencias = entradas.length === 0;
+      if (sinDiferencias) {
+        // Una eliminación ya aplicada es válida. Una edición que perdió su registro
+        // remoto necesita revisión antes de sustituir la base y limpiar el borrador.
+        while (pasosEl.children.length > paso + 1) pasosEl.lastElementChild.remove();
+        pasos[paso] = 'Comparación con GitHub';
+        $('#mensajeCommit').closest('label').hidden = true;
+        if (perdidos) {
+          marca(2, 'fallo', 'Hay cambios locales en elementos eliminados de GitHub.');
+          pasosEl.insertAdjacentHTML('afterend', '<p class="alerta-txt">Conservamos tu borrador. Revisa los elementos eliminados antes de continuar. Puedes descargar un respaldo desde Conexión y respaldo.</p>');
+          $('#piePublicar').innerHTML = '<button class="btn btn-primario" data-cerrar>Revisar cambios</button>';
+          return;
+        }
+        marca(2, 'hecho', 'El contenido coincide con GitHub.');
+      } else {
+        marca(2, 'hecho', borradas ? `${borradas} foto(s) antiguas eliminadas` : '');
+        // 4. Árbol + commit
+        paso = 3; marca(3, 'actual');
+        const nuevoArbol = await gh('/git/trees', { method: 'POST', body: JSON.stringify({ base_tree: commit.tree.sha, tree: entradas }) });
+        const msg = `[${ROLES[ROL].nombre}] ` + ($('#mensajeCommit').value.trim() || (ROL === 'visuales' ? 'Actualizar fotos' : 'Actualizar inventario')) + ` · ${new Date().toLocaleString('es-VE')}`;
+        const nuevoCommit = await gh('/git/commits', { method: 'POST', body: JSON.stringify({ message: msg, tree: nuevoArbol.sha, parents: [commitBase] }) });
+        marca(3, 'hecho');
 
-      // 4. Árbol + commit
-      paso = 3; marca(3, 'actual');
-      const nuevoArbol = await gh('/git/trees', { method: 'POST', body: JSON.stringify({ base_tree: commit.tree.sha, tree: entradas }) });
-      const msg = `[${ROLES[ROL].nombre}] ` + ($('#mensajeCommit').value.trim() || (ROL === 'visuales' ? 'Actualizar fotos' : 'Actualizar inventario')) + ` · ${new Date().toLocaleString('es-VE')}`;
-      const nuevoCommit = await gh('/git/commits', { method: 'POST', body: JSON.stringify({ message: msg, tree: nuevoArbol.sha, parents: [commitBase] }) });
-      marca(3, 'hecho');
-
-      // 5. Mover la rama sin forzar (si alguien publicó en este instante, falla y se reintenta)
-      paso = 4; marca(4, 'actual');
-      await gh(`/git/refs/heads/${encodeURIComponent(c.branch)}`, { method: 'PATCH', body: JSON.stringify({ sha: nuevoCommit.sha, force: false }) });
-      if (VJ.urlConector() && shaRemProd !== shaNuevoProd) {
-        await VJ.conector('refrescarStock', { clave: claveSesion, commit: nuevoCommit.sha }, 15000).catch(() => {});
+        // 5. Mover la rama sin forzar (si alguien publicó en este instante, falla y se reintenta)
+        paso = 4; marca(4, 'actual');
+        await gh(`/git/refs/heads/${encodeURIComponent(c.branch)}`, { method: 'PATCH', body: JSON.stringify({ sha: nuevoCommit.sha, force: false }) });
+        if (VJ.urlConector() && shaRemProd !== shaNuevoProd) {
+          await VJ.conector('refrescarStock', { clave: claveSesion, commit: nuevoCommit.sha }, 15000).catch(() => {});
+        }
+        marca(4, 'hecho');
       }
-      marca(4, 'hecho');
 
       // Éxito: el resultado mezclado pasa a ser la nueva base del panel
       for (const [ruta, { url }] of fotos) vistasLocales.set(ruta, url);
@@ -1925,7 +1939,10 @@
       if (integrados) notas.push('Se incorporaron los cambios que la otra fase había publicado; el panel ya muestra la versión combinada.');
       if (conflictos) notas.push(`${conflictos} campo(s) habían cambiado también en GitHub; quedó tu versión.`);
       if (perdidos) notas.push(`${perdidos} elemento(s) que editaste fueron eliminados en GitHub por la otra fase y no se restauraron.`);
-      $('#pasosPublicar').insertAdjacentHTML('afterend', `<p class="val-ok"><strong>✓ Publicado.</strong> GitHub Pages tarda 1–2 minutos en mostrar los cambios.</p>${notas.map(t => `<p class="nota">${esc(t)}</p>`).join('')}`);
+      const resultado = sinDiferencias
+        ? '<strong>✓ Ya estaba al día.</strong> El panel se sincronizó con GitHub sin crear otra publicación.'
+        : '<strong>✓ Publicado.</strong> GitHub Pages tarda 1–2 minutos en mostrar los cambios.';
+      pasosEl.insertAdjacentHTML('afterend', `<p class="val-ok">${resultado}</p>${notas.map(t => `<p class="nota">${esc(t)}</p>`).join('')}`);
     } catch (err) {
       marca(paso, 'fallo', err.message);
       btn.disabled = false; btn.textContent = 'Reintentar';
