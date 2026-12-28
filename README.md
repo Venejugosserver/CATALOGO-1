@@ -15,7 +15,7 @@ Catálogo de productos con promociones del mes, fotos y pedidos, más un panel d
 | `terminos.html`, `privacidad.html`, `cookies.html` | Documentos legales que se aceptan al entrar. |
 | `*.woff2`, `html2canvas.min.js`, `xlsx.full.min.js` | Tipografías y librerías alojadas en el propio sitio; sus licencias en `OFL-*.txt` y `LICENSE-*.txt`. |
 | `conector.gs`, `conector.js` | Conector (Google Apps Script) entre el catálogo y el panel: prepedidos, histórico de descuentos y de tasas BCV, y aceptaciones. `conector.js` lleva su URL. |
-| `pedidos-vendedores.html`, `pedidos-servidor/` | Panel de pedidos y módulos privados del conector. |
+| `pedidos-vendedores.js`, `pedidos-servidor/` | Panel dentro de Administración y módulos privados del conector. |
 | `consentimientos.gs` | Versión anterior del registro de aceptaciones; ya no hace falta si instalas el conector. |
 | `CUMPLIMIENTO.md` | Informe legal y técnico, con los puntos que debe revisar un abogado. |
 | `img/productos/`, `img/promociones/` | Fotos que sube el panel (se crean solas al publicar). |
@@ -43,7 +43,7 @@ La primera vez que alguien abre el catálogo o el panel aparece la ventana **“
 
 | Fase | Tareas |
 |---|---|
-| **Inventario** | Productos, descripciones, visibilidad, precios, existencias, categorías, descuentos, promociones, Excel y respaldos. |
+| **Inventario** | Pedidos vendedores, maestro de clientes, productos, descripciones, visibilidad, precios, existencias, categorías, descuentos, promociones, Excel y respaldos. |
 | **Visuales** | Fotos, galerías y banners de promociones. |
 
 - El equipo utiliza una clave de acceso compartida para elegir la fase. Los descuentos del carrito se autorizan por separado.
@@ -56,6 +56,7 @@ Al publicar, el panel **lee la versión más reciente de GitHub** y aplica encim
 ## Paso entre el catálogo y el panel administrativo
 
 - El botón **Admin** abre el panel después de validar la clave de acceso. Elige **Inventario** o **Visuales**.
+- La tienda ofrece **Admin** y **Mi pedido**. El formulario interno de pedidos se carga exclusivamente al abrir **Admin → Inventario → Pedidos vendedores**. Las direcciones anteriores llevan a Administración. Para ver órdenes, además del acceso a Admin se necesita un acceso privado de pedidos válido.
 - **Catálogo** vuelve a la tienda y **Salir** cierra la sesión del panel.
 
 ## Descuento del responsable en el carrito
@@ -75,7 +76,7 @@ Cada precio muestra su equivalente en bolívares con la tasa BCV que publica el 
 
 ## Pedidos vendedores y maestro de clientes
 
-El cliente busca su RIF en el carrito, verifica el nombre que devuelve el maestro y confirma al vendedor antes de enviar el pedido. El vendedor de la factura proviene de **ASESOR ACTUAL**. La ficha y el comprobante usan **ZONA**, el sector formado por **MUNICIPIO**, **PARROQUIA** y **RUTA**, y el **Día de visita** de la columna **H** de ese perfil. Para un alta, el buscador ofrece los vendedores con clientes en la zona elegida. El panel **Pedidos vendedores** muestra las órdenes por fecha. Cada asesor tiene acceso a las suyas. Administración puede consultar todo el historial, revisar cambios, editar y anular.
+El cliente busca su RIF en el carrito, verifica el nombre que devuelve el maestro y confirma al vendedor antes de enviar el pedido. El vendedor de la factura proviene de **ASESOR ACTUAL**. La ficha y el comprobante usan **ZONA**, el sector formado por **MUNICIPIO**, **PARROQUIA** y **RUTA**, y el **Día de visita** de la columna **H** de ese perfil. Para un alta, el buscador ofrece los vendedores con clientes en la zona elegida. En **Admin → Inventario → Pedidos vendedores** se muestran las órdenes por fecha. Cada asesor tiene acceso a las suyas. Administración puede consultar todo el historial, revisar cambios, editar y anular.
 
 El maestro se carga desde **Inventario → Maestro de clientes**. El archivo original se lee en el navegador y se transmiten el RIF, código, nombre, zona, sector, asesor y día de visita. El servidor cifra los perfiles y los pedidos antes de guardarlos. Los comprobantes que el usuario exporta contienen los datos visibles de la orden.
 
@@ -84,7 +85,7 @@ El maestro se carga desde **Inventario → Maestro de clientes**. El archivo ori
 1. Abre **Admin → Inventario → Maestro de clientes**. Selecciona el Excel completo y verifica **H · Día de visita** en la hoja **MAESTRO CLIENTES**. Si el encabezado cambió, revisa el aviso y selecciona la columna antes de continuar.
 2. Revisa los totales y corrige las filas señaladas. Se aceptan «Miércoles», «Mié.» y «Lun / Jue». Si los días son números, elige la numeración que utiliza el archivo. Las filas sin día válido requieren confirmación explícita. Descarga la distribución del Excel si quieres conservar el resumen.
 3. Pulsa **Activar maestro cifrado** con tu acceso de administración. La carga sustituye el maestro completo. El archivo y el selector de columna se procesan en el navegador.
-4. En **Admin → Inventario → Pedidos vendedores** escribe tu acceso privado. El panel también sigue disponible en su [página independiente](pedidos-vendedores.html). Al terminar pulsa **Cerrar sesión**.
+4. En **Admin → Inventario → Pedidos vendedores** escribe tu acceso privado. El servidor valida el acceso y limita las consultas a las órdenes autorizadas. Al terminar pulsa **Cerrar sesión**.
 5. El calendario usa la fecha de la orden. El resumen **Pedidos por día de visita** cuenta las órdenes vigentes de cada día programado y vendedor. Si un cliente tiene dos días, una orden puede figurar en dos grupos. Pulsa un día para consultar el mes, incluidas las anuladas. El listado y la ficha identifican con «Maestro actual» las visitas consultadas para órdenes originalmente sin día.
 
 **Instalación y recuperación del histórico:** [Configurar el conector privado](pedidos-servidor/INSTALACION.md).

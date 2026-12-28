@@ -1985,7 +1985,13 @@
     if (!ROLES[ROL]?.tabs.includes(t)) return;
     if (t === 'pedidos') {
       const marco = $('#panelPedidos');
-      if (!marco.hasAttribute('src')) marco.setAttribute('src', marco.dataset.src);
+      // Solo se utiliza la plantilla estática de Admin, sin interpolar datos ni credenciales.
+      if (!marco.hasAttribute('srcdoc')) {
+        const plantilla = $('#contenidoPedidos').innerHTML;
+        marco.setAttribute('srcdoc', '<!doctype html><html lang="es"><head><meta charset="utf-8">' +
+          '<meta name="viewport" content="width=device-width,initial-scale=1"><title>Pedidos vendedores</title></head>' +
+          '<body class="pv-body">' + plantilla + '</body></html>');
+      }
       $('.pestana[data-tab="pedidos"]').scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
     $$('.pestana').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
@@ -2008,7 +2014,7 @@
     $('#btnPublicar').addEventListener('click', abrirPublicar);
     $('#btnSalir').addEventListener('click', () => {
       if (estadoCambios().sucio && !confirm('Tienes cambios sin publicar (quedan guardados como borrador en este equipo). ¿Salir?')) return;
-      $('#panelPedidos').removeAttribute('src');
+      $('#panelPedidos').removeAttribute('srcdoc');
       saliendo = true; sesion.removeItem('vj_admin_rol'); sesion.removeItem('vj_admin_k'); sesion.removeItem('vj_paso_admin'); location.href = './';
     });
     const filtrarDescripciones = () => { paginaDescripciones = 1; renderDescripciones(); };

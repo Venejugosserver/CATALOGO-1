@@ -951,7 +951,7 @@
           <span>${r.asignacion ? 'Asesor ' + esc(r.asignacion.asesor) + ' · Zona ' + esc(r.asignacion.zona || 'Pendiente del maestro') : 'Registro anterior'} · ${esc(fechaLarga(r.registrado_en))}</span>
           ${VJ.textoSector(r.asignacion?.sector) ? `<span>Sector: ${esc(VJ.textoSector(r.asignacion.sector))}</span>` : ''}
           ${r.asignacion ? `<span>Día de visita: ${esc(r.asignacion.diaVisita || 'Sin asignar')}</span>` : ''}
-          <span>${r.estado === 'enviado' ? 'Guardado. Administración puede gestionar cambios en Pedidos vendedores.' : 'Registro anterior pendiente. Vincula el perfil del cliente para enviarlo.'}</span>
+          <span>${r.estado === 'enviado' ? 'Pedido guardado. Para solicitar cambios, contacta a tu vendedor.' : 'Registro anterior pendiente. Vincula el perfil del cliente para enviarlo.'}</span>
           ${r.estado === 'enviado' ? '' : '<button class="btn btn-mini" data-pedido="reenviar" style="margin-top:6px">Vincular pedido anterior</button>'}
         </div>
       </div>` + r.lineas.map(l => {
