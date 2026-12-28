@@ -75,9 +75,17 @@ Cada precio muestra su equivalente en bolívares con la tasa BCV que publica el 
 
 ## Pedidos vendedores y maestro de clientes
 
-El cliente busca su RIF en el carrito, verifica el nombre que devuelve el maestro y confirma al vendedor antes de enviar el pedido. El vendedor de la factura proviene de **ASESOR ACTUAL**. La ficha y el comprobante usan **ZONA**, el sector formado por **MUNICIPIO**, **PARROQUIA** y **RUTA**, y el día de **VISITA** del mismo perfil. Para un alta, el buscador ofrece los vendedores con clientes en la zona elegida. El panel **Pedidos vendedores** muestra las órdenes por fecha. Cada asesor tiene acceso a las suyas. Administración puede consultar todo el historial, revisar cambios, editar y anular.
+El cliente busca su RIF en el carrito, verifica el nombre que devuelve el maestro y confirma al vendedor antes de enviar el pedido. El vendedor de la factura proviene de **ASESOR ACTUAL**. La ficha y el comprobante usan **ZONA**, el sector formado por **MUNICIPIO**, **PARROQUIA** y **RUTA**, y el **Día de visita** de la columna **H** de ese perfil. Para un alta, el buscador ofrece los vendedores con clientes en la zona elegida. El panel **Pedidos vendedores** muestra las órdenes por fecha. Cada asesor tiene acceso a las suyas. Administración puede consultar todo el historial, revisar cambios, editar y anular.
 
 El maestro se carga desde **Inventario → Maestro de clientes**. El archivo original se lee en el navegador y se transmiten el RIF, código, nombre, zona, sector, asesor y día de visita. El servidor cifra los perfiles y los pedidos antes de guardarlos. Los comprobantes que el usuario exporta contienen los datos visibles de la orden.
+
+### Consulta de visitas desde Administración
+
+1. Abre **Admin → Inventario → Maestro de clientes**. Selecciona el Excel completo y verifica **H · Día de visita** en la hoja **MAESTRO CLIENTES**. Si el encabezado cambió, revisa el aviso y selecciona la columna antes de continuar.
+2. Revisa los totales y corrige las filas señaladas. Se aceptan «Miércoles», «Mié.» y «Lun / Jue». Si los días son números, elige la numeración que utiliza el archivo. Las filas sin día válido requieren confirmación explícita. Descarga la distribución del Excel si quieres conservar el resumen.
+3. Pulsa **Activar maestro cifrado** con tu acceso de administración. La carga sustituye el maestro completo. El archivo y el selector de columna se procesan en el navegador.
+4. En **Admin → Inventario → Pedidos vendedores** escribe tu acceso privado. El panel también sigue disponible en su [página independiente](pedidos-vendedores.html). Al terminar pulsa **Cerrar sesión**.
+5. El calendario usa la fecha de la orden. El resumen **Pedidos por día de visita** cuenta las órdenes vigentes de cada día programado y vendedor. Si un cliente tiene dos días, una orden puede figurar en dos grupos. Pulsa un día para consultar el mes, incluidas las anuladas. El listado y la ficha identifican con «Maestro actual» las visitas consultadas para órdenes originalmente sin día.
 
 **Instalación y recuperación del histórico:** [Configurar el conector privado](pedidos-servidor/INSTALACION.md).
 

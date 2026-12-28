@@ -13,10 +13,90 @@
   const mensaje = (t) => {
     $('pvResultado').textContent = t;
   };
+  const colVisita = $('pvColVisita'), formato = $('pvFormatoVisita');
+  const COLUMNA_H = 7; // Coordenada literal del Excel, incluso con A o B vacías.
+  let origen = [], sinVisita = 0, avisoH = '';
+  function habilitarMaestro() {
+    $('pvImportar').disabled = !registros.length || $('pvArchivo').disabled ||
+      colVisita.value === '' || (sinVisita > 0 && !$('pvSinVisita').checked);
+  }
+  function revisarVisitas() {
+    if (!registros.length) return;
+    $('pvSinVisita').checked = false;
+    const eleccion = colVisita.value;
+    const columna = /^\d+$/.test(eleccion) ? Number(eleccion) : -1;
+    const conteo = new Map(Visitas.dias.map(d => [d,0]));
+    let invalidos = 0;
+    const revisar = [];
+    sinVisita = 0;
+    registros.forEach((r, i) => {
+      const {fila, numero} = origen[i];
+      const dias = columna < 0 ? [] : Visitas.leer(fila[columna], formato.value);
+      r.diaVisita = dias ? dias.join(', ') : '';
+      if (!r.diaVisita) {
+        sinVisita++;
+        if (!dias) invalidos++;
+        if (revisar.length < 8) revisar.push(numero);
+      } else {
+        for (const dia of dias) conteo.set(dia, conteo.get(dia)+1);
+      }
+    });
+    $('pvVistaVisita').textContent = !eleccion
+      ? avisoH + ' Selecciona el origen de las visitas o indica que el archivo no incluye días.'
+      : [avisoH, columna >= 0 ? 'Columna ' + XLSX.utils.encode_col(columna) + (columna === COLUMNA_H ? '.' : ' (distinta de H).') : 'Sin columna de visita.',
+        registros.length - sinVisita + ' con visita · ' + sinVisita + ' sin asignar.',
+        invalidos ? invalidos + ' con formato no reconocido. Revisa el formato o corrige el Excel.' : '',
+        revisar.length ? 'Revisa las filas ' + revisar.join(', ') + (sinVisita > revisar.length ? ' y otras.' : '.') : '',
+        'Si un cliente tiene varios días, se cuenta en cada uno.'].filter(Boolean).join(' ');
+    $('pvDiasMaestro').replaceChildren();
+    if (eleccion) for (const [dia,n] of conteo) {
+      const b = document.createElement('span');
+      b.textContent = dia + ' · ' + n;
+      $('pvDiasMaestro').appendChild(b);
+    }
+    $('pvAvisoVisita').hidden = !eleccion || !sinVisita;
+    habilitarMaestro();
+  }
+  function configurarVisitas(cabeceras) {
+    const candidatas = [];
+    colVisita.replaceChildren();
+    const opcion = (valor, nombre) => {
+      const o = document.createElement('option');
+      o.value = valor;
+      o.textContent = nombre;
+      colVisita.appendChild(o);
+    };
+    const etiquetas = Array.from(cabeceras, (c,i) => {
+      if (Visitas.esCabecera(c)) candidatas.push(i);
+      return XLSX.utils.encode_col(i) + ' · ' + (String(c || '').trim() || 'Sin encabezado');
+    });
+    const coincide = norma(cabeceras[COLUMNA_H]) === 'DIA DE VISITA';
+    avisoH = coincide ? '' : 'Se esperaba «Día de visita» en la columna H. Verifica la columna antes de activar.';
+    const inicial = coincide ? String(COLUMNA_H) : candidatas.length === 1 ? String(candidatas[0]) : '';
+    if (!inicial) opcion('', 'Selecciona la columna del Excel');
+    etiquetas.forEach((et,i) => opcion(String(i), et));
+    opcion('ninguna','Este archivo no incluye días de visita');
+    colVisita.value = inicial;
+    formato.value = 'texto';
+    $('pvVisitas').hidden = false;
+    revisarVisitas();
+  }
+  colVisita.addEventListener('change', revisarVisitas);
+  formato.addEventListener('change', revisarVisitas);
+  $('pvSinVisita').addEventListener('change', habilitarMaestro);
+  function limpiarVisitas() {
+    registros = []; origen = [];
+    $('pvVisitas').hidden = true;
+    $('pvVistaVisita').textContent = '';
+    $('pvDiasMaestro').replaceChildren();
+    colVisita.replaceChildren();
+    $('pvSinVisita').checked = false;
+    $('pvImportar').disabled = true;
+  }
   $('pvArchivo').addEventListener('change', async (e) => {
     const turno = ++lectura;
-    registros = [];
-    $('pvImportar').disabled = true;
+    limpiarVisitas();
+    mensaje('');
     const archivo = e.target.files[0];
     if (!archivo) return;
     mensaje('Leyendo MAESTRO CLIENTES…');
@@ -26,7 +106,10 @@
       const nombre = indice.SheetNames.find((n) => norma(n) === 'MAESTRO CLIENTES');
       if (!nombre) throw new Error('Falta la hoja MAESTRO CLIENTES.');
       const libro = XLSX.read(bytes, { type: 'array', sheets: [nombre] });
-      const tabla = XLSX.utils.sheet_to_json(libro.Sheets[nombre], {
+      const hoja = libro.Sheets[nombre];
+      if (!hoja['!ref']) throw new Error('La hoja está vacía.');
+      const tabla = XLSX.utils.sheet_to_json(hoja, {
+        range: { s: { r: 0, c: 0 }, e: XLSX.utils.decode_range(hoja['!ref']).e },
         header: 1,
         defval: '',
         raw: false,
@@ -38,7 +121,7 @@
       const cols = columnas.map((c) => tabla[cab].findIndex((v) => norma(v) === c));
       const cabeceras = tabla[cab].map(norma);
       const ubicacion = ['MUNICIPIO', 'PARROQUIA', 'RUTA'].map(c => cabeceras.indexOf(c));
-      const visita = cabeceras.includes('DIA DE VISITA') ? cabeceras.indexOf('DIA DE VISITA') : cabeceras.indexOf('VISITA');
+      const fuentes = [];
       const vistos = new Set(),
         filas = [];
       let sinCodigo = 0;
@@ -51,21 +134,22 @@
         vistos.add(doc);
         if (!codigo || codigo === '0') sinCodigo++;
         const [municipio, parroquia, ruta] = ubicacion.map(j => String(r[j] ?? '').trim());
-        filas.push({ documento: doc, codigo, nombre, zona, asesor, diaVisita: norma(r[visita]), sector: { municipio, parroquia, ruta } });
+        fuentes.push({ fila: r, numero: cab + i + 2 });
+        filas.push({ documento: doc, codigo, nombre, zona, asesor, diaVisita: '', sector: { municipio, parroquia, ruta } });
       });
       if (!filas.length) throw new Error('La hoja está vacía.');
       if (turno !== lectura) return;
       registros = filas;
-      $('pvImportar').disabled = false;
+      origen = fuentes;
+      configurarVisitas(tabla[cab]);
       mensaje(
         filas.length +
           ' perfiles · ' +
           sinCodigo +
-          ' sin código habilitado. La carga reemplazará el maestro activo.' +
-          (visita < 0 ? ' Falta la columna DIA DE VISITA o VISITA.' : '')
+          ' sin código habilitado. La carga reemplazará el maestro activo.'
       );
     } catch (error) {
-      if (turno === lectura) mensaje(error.message);
+      if (turno === lectura) { limpiarVisitas(); mensaje(error.message); }
     }
   });
   const token = () => $('pvClaveAdmin').value.trim();
@@ -151,6 +235,7 @@
     XLSX.writeFile(wb,'distribucion-clientes.xlsx');
   };
   $('pvImportar').addEventListener('click', async () => {
+    if ($('pvImportar').disabled) return;
     if (!registros.length || !token()) {
       mensaje('Introduce el acceso privado de administración.');
       return;
@@ -159,23 +244,26 @@
       !confirm(
         '¿Activar este maestro de ' +
           registros.length +
-          ' perfiles? Las órdenes anteriores conservarán su asignación.'
+          ' perfiles, ' + (registros.length - sinVisita) + ' con visita y ' + sinVisita + ' sin día? Las órdenes anteriores conservarán su asignación original.'
       )
     )
       return;
+    colVisita.disabled = formato.disabled = $('pvSinVisita').disabled = true;
     $('pvArchivo').disabled = true;
     $('pvImportar').disabled = true;
     try {
       mensaje('Cifrando y activando el maestro…');
       const r = await VJ.conector('pv.maestro', { token: token(), filas: registros }, 330000);
-      mensaje('Maestro activo · ' + r.total + ' perfiles, ' + r.sinCodigo + ' sin código habilitado.');
-      registros = [];
+      mensaje('Maestro activo · ' + r.total + ' perfiles, ' + r.sinCodigo + ' sin código habilitado. ' +
+        (registros.length - sinVisita) + ' con visita · ' + sinVisita + ' sin asignar.');
+      limpiarVisitas();
       $('pvArchivo').value = '';
     } catch (e) {
       mensaje(e.message);
     } finally {
       $('pvArchivo').disabled = false;
-      $('pvImportar').disabled = !registros.length;
+      colVisita.disabled = formato.disabled = $('pvSinVisita').disabled = false;
+      habilitarMaestro();
     }
   });
   $('pvAlta').addEventListener('submit', async (e) => {

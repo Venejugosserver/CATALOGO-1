@@ -13,7 +13,7 @@
 
   // El catálogo y el panel comparten el validador de acceso de comun.js.
   const ROLES = {
-    inventario: { nombre: 'Inventario', tabs: ['productos', 'descripciones', 'promociones', 'especiales', 'vendedores', 'maestro', 'historial', 'importar', 'conexion'] },
+    inventario: { nombre: 'Inventario', tabs: ['productos', 'pedidos', 'descripciones', 'promociones', 'especiales', 'vendedores', 'maestro', 'historial', 'importar', 'conexion'] },
     visuales:   { nombre: 'Visuales', tabs: ['fotos', 'imagenes', 'banners', 'conexion'] }
   };
   // Campos que cada rol puede modificar. Al publicar, SOLO estos campos se
@@ -1982,6 +1982,12 @@
 
   /* ---------- Pestañas ---------- */
   function activarTab(t) {
+    if (!ROLES[ROL]?.tabs.includes(t)) return;
+    if (t === 'pedidos') {
+      const marco = $('#panelPedidos');
+      if (!marco.hasAttribute('src')) marco.setAttribute('src', marco.dataset.src);
+      $('.pestana[data-tab="pedidos"]').scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
     $$('.pestana').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
     $$('.tab').forEach(s => { s.hidden = s.id !== 'tab-' + t; });
     const panel = $('#tab-' + t); if (panel) { panel.classList.remove('entra-tab'); void panel.offsetWidth; panel.classList.add('entra-tab'); }
@@ -1998,9 +2004,11 @@
      ======================================================================= */
   function eventos() {
     $$('.pestana').forEach(b => b.addEventListener('click', () => activarTab(b.dataset.tab)));
+    $('#pvIrPedidos').addEventListener('click', () => activarTab('pedidos'));
     $('#btnPublicar').addEventListener('click', abrirPublicar);
     $('#btnSalir').addEventListener('click', () => {
       if (estadoCambios().sucio && !confirm('Tienes cambios sin publicar (quedan guardados como borrador en este equipo). ¿Salir?')) return;
+      $('#panelPedidos').removeAttribute('src');
       saliendo = true; sesion.removeItem('vj_admin_rol'); sesion.removeItem('vj_admin_k'); sesion.removeItem('vj_paso_admin'); location.href = './';
     });
     const filtrarDescripciones = () => { paginaDescripciones = 1; renderDescripciones(); };

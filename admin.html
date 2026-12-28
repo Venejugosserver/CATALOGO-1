@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#0a2687">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="stylesheet" href="tienda.css?v=20261223">
-<link rel="stylesheet" href="admin.css?v=20261223">
+<link rel="stylesheet" href="admin.css?v=20261228visitas">
 </head>
 <body class="admin">
 
@@ -55,6 +55,7 @@
     <nav class="pestanas" role="tablist" aria-label="Secciones">
       <button role="tab" class="pestana" data-tab="fotos" aria-selected="false" hidden>Fotos de productos</button>
       <button role="tab" class="pestana" data-tab="productos" aria-selected="true">Productos</button>
+      <button role="tab" class="pestana" data-tab="pedidos" aria-controls="tab-pedidos" aria-selected="false" hidden>Pedidos vendedores</button>
       <button role="tab" class="pestana" data-tab="descripciones" aria-selected="false" hidden>Descripciones</button>
       <button role="tab" class="pestana" data-tab="promociones" aria-selected="false">Promociones del mes</button>
       <button role="tab" class="pestana" data-tab="especiales" aria-selected="false">Descuentos especiales</button>
@@ -251,14 +252,35 @@
       </div>
     </section>
 
-    <!-- IMPORTAR -->
+    <section class="tab" id="tab-pedidos" role="tabpanel" hidden>
+      <div class="pv-intro">
+        <h2>Pedidos vendedores</h2>
+        <a class="btn btn-mini" target="_blank" rel="noopener" href="pedidos-vendedores.html">Abrir en otra pestaña</a>
+      </div>
+      <p class="nota">Entra con tu acceso privado de vendedor, inventario o administración. Al terminar, pulsa «Cerrar sesión» dentro de Pedidos.</p>
+      <iframe id="panelPedidos" title="Pedidos vendedores · panel privado" data-src="pedidos-vendedores.html?v=20261228visitas"></iframe>
+    </section>
     <section class="tab" id="tab-maestro" role="tabpanel" hidden>
       <div class="tarjeta-adm">
         <h2>Maestro de clientes</h2>
-        <p>La hoja MAESTRO CLIENTES asigna a cada RIF su ZONA, ASESOR ACTUAL y día de VISITA. El sector reúne MUNICIPIO, PARROQUIA y RUTA según los campos disponibles.</p>
+        <p>La hoja MAESTRO CLIENTES asigna a cada RIF su ZONA, ASESOR ACTUAL y día de visita. Por defecto se lee la <strong>columna H (Día de visita)</strong>. Revisa el encabezado, el formato y el resumen antes de activar el maestro. El sector reúne MUNICIPIO, PARROQUIA y RUTA según los campos disponibles.</p>
         <label class="campo"><span>Acceso privado de administración</span><input type="password" id="pvClaveAdmin" autocomplete="off"></label>
         <label class="campo"><span>Maestro de clientes (.xlsx)</span><input type="file" id="pvArchivo" accept=".xlsx"></label>
-        <div class="botones"><button class="btn btn-primario" id="pvImportar" disabled>Activar maestro cifrado</button><a class="btn" href="pedidos-vendedores.html">Abrir Pedidos vendedores</a></div>
+        <div id="pvVisitas" hidden>
+          <div class="dos">
+            <label class="campo"><span>Columna del día de visita</span><select id="pvColVisita"></select></label>
+            <label class="campo"><span>Formato del día de visita</span><select id="pvFormatoVisita">
+              <option value="texto">Nombres o abreviaturas (Lun, Mié, Viernes)</option>
+              <option value="lun1">1 = lunes, 7 = domingo</option>
+              <option value="dom1">1 = domingo, 7 = sábado</option>
+              <option value="dom0">0 = domingo, 6 = sábado</option>
+            </select></label>
+          </div>
+          <p id="pvVistaVisita" role="status" aria-live="polite"></p>
+          <div id="pvDiasMaestro"></div>
+          <label class="opcion" id="pvAvisoVisita" hidden><input type="checkbox" id="pvSinVisita"><span>Confirmo que los perfiles sin día válido quedarán sin visita asignada en el nuevo maestro.</span></label>
+        </div>
+        <div class="botones"><button class="btn btn-primario" id="pvImportar" disabled>Activar maestro cifrado</button><button type="button" class="btn" id="pvIrPedidos">Abrir Pedidos vendedores</button></div>
         <p id="pvResultado" role="status" aria-live="polite"></p>
       </div>
       <div class="tarjeta-adm"><h2>WhatsApp y distribución por zona</h2>
@@ -450,7 +472,8 @@
 <script src="pedido-local.js?v=20261208pv"></script>
 <script src="consentimiento.js?v=20261208pv"></script>
 <script src="comun.js?v=20261223"></script>
-<script src="admin.js?v=20261223"></script>
-<script src="maestro-clientes.js?v=20261211sectores"></script>
+<script src="admin.js?v=20261228visitas"></script>
+<script src="visitas.js?v=20261228visitas"></script>
+<script src="maestro-clientes.js?v=20261228visitas"></script>
 </body>
 </html>

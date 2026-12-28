@@ -702,3 +702,43 @@ if (require.main === module)
     call({accion:'pv.maestro',token:admin,filas:[{...filas[0],zona:'Nueva'}]});
     assert.equal(ruta('Nueva').contactos[0].asesor,'A'); assert.throws(()=>ruta('Norte'));
   });
+
+if (require.main === module)
+  test('Visitas del maestro en lectura, filtros de varios días, caché y aislamiento por asesor', () => {
+    const { call, admin, hojas } = entorno();
+    const dia = new Date(Date.now() - 4*3600000).toISOString().slice(0,10);
+    const perfil = { documento:'J100000011', codigo:'C1', nombre:'Cliente', zona:'Zona', asesor:'A Norte' };
+    const importar = (diaVisita, extra={}) => call({accion:'pv.maestro', token:admin, filas:[{...perfil,diaVisita,...extra}]});
+    const alta = () => call({accion:'pv.registrar', documento:perfil.documento, codigo:perfil.codigo,
+      pedido:{id:crypto.randomUUID(),lineas:[{id:1,q:1}]}}).orden;
+    const listar = (visita,token=admin) => call({accion:'pv.listar',token,visita});
+    const mes = (token=admin) => call({accion:'pv.analitica',token,desde:dia,hasta:dia});
+    importar('');
+    const v = call({accion:'pv.acceso',token:admin,asesor:perfil.asesor,tope:0}).token;
+    const otro = call({accion:'pv.acceso',token:admin,asesor:'Otro',tope:0}).token;
+    const anterior = alta();
+    const ref = JSON.stringify(hojas.PV_Ordenes.filas);
+    assert.equal(mes().visitas[0],1);
+    importar('Lun / mié.');
+    assert.equal(mes(v).visitas[3],1);
+    assert.equal(mes(otro).visitas[3],0);
+    assert.equal(listar('Lunes',otro).total,0);
+    assert.equal(listar('Lunes',v).total,1);
+    assert.equal(listar('Miércoles').total,1);
+    assert.equal(listar('Sin asignar').total,0);
+    assert.equal(listar('').ordenes[0].visitaDesdeMaestro,true);
+    assert.equal(JSON.stringify(hojas.PV_Ordenes.filas),ref);
+    const nueva = alta();
+    importar('Jueves');
+    assert.equal(listar('Jueves').ordenes[0].id,anterior.id);
+    assert.equal(listar('Miércoles').ordenes[0].id,nueva.id);
+    assert.equal(mes().totales.pedidos,2);
+    assert.deepEqual([...mes().visitas],[0,1,0,1,1,0,0,0]);
+    importar('Viernes',{asesor:'Otro'});
+    assert.equal(listar('Viernes',v).total,0);
+    assert.equal(listar('Sin asignar').total,1);
+    importar('Viernes',{codigo:'C2'});
+    assert.equal(listar('Viernes').total,0);
+    call({accion:'pv.anular',token:admin,id:nueva.id,version:1,motivo:'Prueba'});
+    assert.equal(mes().visitas[3],0);
+  });

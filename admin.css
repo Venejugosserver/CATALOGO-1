@@ -374,3 +374,13 @@ body.admin { font-weight: 500; }
 .btn-catalogo svg { width: 18px; height: 18px; }
 .volver-catalogo { display: inline-block; margin-top: 14px; color: var(--azul); font-weight: 700; font-size: 14px; text-decoration: none; }
 @media (max-width: 640px) { .btn-catalogo { padding: 0 10px; } }
+
+/* El panel privado conserva su sesión al cambiar de pestaña dentro de Inventario. */
+.pv-intro, #pvDiasMaestro { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.pv-intro { justify-content: space-between; }
+.pv-intro h2 { margin: 0; }
+#panelPedidos { display: block; width: 100%; height: max(540px, 74vh); height: max(480px, 74dvh); border: 1px solid var(--linea); background: white; }
+#pvVisitas { padding: .8rem 1rem; margin-bottom: 1rem; background: var(--azul-050); border-left: 4px solid var(--azul); }
+#pvDiasMaestro span { background: white; padding: 6px 10px; font-size: .9rem; font-weight: 700; }
+#pvAvisoVisita { margin-top: 1rem; color: var(--rojo-700); }
+#pvAvisoVisita[hidden], #pvVisitas[hidden] { display: none; }
