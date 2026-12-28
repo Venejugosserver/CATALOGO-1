@@ -479,7 +479,7 @@
 <!-- Plantilla inerte. Solo se monta en Inventario al abrir la pestaña Pedidos. -->
 <template id="contenidoPedidos">
 <link rel="stylesheet" href="tienda.css?v=20261223">
-<link rel="stylesheet" href="pedidos-vendedores.css?v=20261228visitas">
+<link rel="stylesheet" href="pedidos-vendedores.css?v=20261228dias">
 <main class="pv-ancho">
   <form id="accesoPV" class="pv-caja"><h2>Entrar al panel</h2><label class="campo"><span>Acceso privado de vendedor, inventario o administración</span><input id="clavePV" type="password" required autocomplete="current-password"></label>
   <button class="btn btn-primario" type="submit">Entrar</button></form>
@@ -518,8 +518,9 @@
           </div>
         </section>
         <section id="listadoPV" class="pv-caja" hidden><h2>Órdenes por fecha</h2>
-          <p class="pv-sub">Desde y Hasta filtran la fecha del pedido. El día de visita corresponde a la columna H del maestro de clientes.</p>
+          <p class="pv-sub">Elige <strong>Día del pedido</strong> para ver cuándo se registró la orden o <strong>Día de visita</strong> para consultar la ruta del cliente según la columna H. Desde y Hasta limitan las fechas de registro.</p>
           <form id="filtrosPV" class="pv-filtros"><label class="campo"><span>Desde</span><input type="date" id="desdePV"></label><label class="campo"><span>Hasta</span><input type="date" id="hastaPV"></label>
+          <label class="campo"><span>Día del pedido</span><select id="diaPedidoPV"><option value="">Todos los días</option><option value="1">Lunes</option><option value="2">Martes</option><option value="3">Miércoles</option><option value="4">Jueves</option><option value="5">Viernes</option><option value="6">Sábado</option><option value="7">Domingo</option></select></label>
           <label class="campo"><span>Buscar pedido</span><input type="search" id="buscarPV" placeholder="Factura, orden, cliente, RIF, código o zona" maxlength="150" autocomplete="off"></label>
           <label class="campo"><span>Día de visita</span><select id="visitaPV"><option value="">Todos los días</option><option value="Lunes">Lunes</option><option value="Martes">Martes</option><option value="Miércoles">Miércoles</option><option value="Jueves">Jueves</option><option value="Viernes">Viernes</option><option value="Sábado">Sábado</option><option value="Domingo">Domingo</option><option value="Sin asignar">Sin asignar</option></select></label>
           <label class="campo" id="filtroAsesor" hidden><span>Asesor actual</span><input id="asesorPV" name="asesor-filtro" placeholder="Nombre del maestro" autocomplete="off"></label>
@@ -545,7 +546,7 @@
 <script src="comun.js?v=20261223"></script>
 <script src="inventario-pedidos.js?v=20261209inv"></script>
 <script src="visitas.js?v=20261228nota"></script>
-<script src="pedidos-vendedores.js?v=20261228nota"></script>
+<script src="pedidos-vendedores.js?v=20261228dias"></script>
 </template>
 
 <script src="xlsx.full.min.js" defer></script>

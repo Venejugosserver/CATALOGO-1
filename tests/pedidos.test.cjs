@@ -718,8 +718,18 @@ if (require.main === module)
     const otro = call({accion:'pv.acceso',token:admin,asesor:'Otro',tope:0}).token;
     const anterior = alta();
     const ref = JSON.stringify(hojas.PV_Ordenes.filas);
+    const semana = new Date(dia+'T00:00:00Z').getUTCDay() || 7;
+    const porDia = (diaPedido, token = admin, visita = '') => call({accion:'pv.listar',token,diaPedido,visita});
+    assert.equal(porDia(semana).total,1);
+    assert.equal(porDia(semana).diaPedidoAplicado,semana);
+    assert.equal(porDia(semana % 7 + 1).total,0);
+    assert.equal(porDia(semana, otro).total,0);
+    assert.equal(porDia(semana, v,'Sin asignar').total,1);
+    assert.throws(()=>porDia(8), /día del pedido/);
     assert.equal(mes().visitas[0],1);
     importar('Lun / mié.');
+    assert.equal(porDia(semana,v,'Miércoles').total,1);
+    assert.equal(porDia(semana,v,'Jueves').total,0);
     assert.equal(mes(v).visitas[3],1);
     assert.equal(mes(otro).visitas[3],0);
     assert.equal(listar('Lunes',otro).total,0);
