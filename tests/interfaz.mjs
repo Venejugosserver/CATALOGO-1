@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { setTimeout as pausa } from 'node:timers/promises';
 import XLSX from '../xlsx.full.min.js';
+import { entorno } from './pedidos.test.cjs';
 
 const leer = ruta => readFileSync(new URL('../' + ruta, import.meta.url), 'utf8');
 const item = { id: 8, producto: 'ACEITE 1L', codigo: 'G8', modulo: 'B', marca: 'Marca', stock: 25, precio: 10 };
@@ -47,7 +48,8 @@ async function pagina({ admin = false, articulos = [item, otro, oculto], datos =
     }
   };
   ctx.window = ctx;
-  for (const ruta of ['comun.js', admin ? 'admin.js' : 'tienda.js']) runInNewContext(leer(ruta), ctx, { filename: ruta });
+  for (const ruta of (admin ? ['comun.js','admin.js'] : ['comun.js','visitas.js','tienda.js']))
+    runInNewContext(leer(ruta), ctx, { filename: ruta });
   await pausa(50);
   const evento = (sel, tipo, valor) => {
     const campo = $(sel);
@@ -332,6 +334,67 @@ test('La vista previa pide confirmar a qué día corresponde cada número y advi
   assert.match(otra.$('#pvVistaVisita').textContent,/Se esperaba.*columna H/);
   assert.match(otra.$('#pvDiasMaestro').textContent,/Viernes · 1/);
 });
+test('La nota lleva los días de H desde el Excel hasta el borrador, confirmación, copia e imagen', async t => {
+  const maestro = await importarVisitas([cabVisita, cliente(101,'Mié / Sáb')]);
+  maestro.click('#pvImportar');
+  await pausa(25);
+  const servidor = entorno();
+  servidor.call({accion:'pv.maestro',token:servidor.admin,filas:maestro.guardados});
+  const { $, evento, click, ctx } = await pagina({articulos:[servidor.productosPrueba[0]]});
+  let texto, imagen;
+  ctx.VJContactoZona = {montar(){}};
+  ctx.VJ.conector = async (accion,datos) => servidor.call({accion,...datos});
+  ctx.navigator = {clipboard:{writeText:async t=>{texto=t;}}};
+  ctx.html2canvas = async cap => {
+    imagen = cap.textContent;
+    return {toDataURL:()=> 'data:image/png;base64,'};
+  };
+  const { Event } = ctx.document.defaultView;
+  const crear = ctx.document.createElement.bind(ctx.document);
+  t.mock.method(ctx.document,'createElement', (nombre, ...args) => {
+    const el = crear(nombre, ...args);
+    if (nombre === 'dialog') el.showModal = () => { el.open = true; };
+    return el;
+  });
+  click('#grid [data-id="1"] [data-accion="agregar"]');
+  click('#abrirCarrito');
+  evento('[data-cliente="documento"]','input',cliente(101)[1]);
+  await pausa(280);
+  const visita = 'Día de visita: Miércoles, Sábado';
+  assert.ok($('#confirmarVendedorRif'),$('#perfilMaestro').textContent);
+  click('[data-pedido="copiar"]');
+  assert.ok(texto.includes('Nota del pedido') && texto.includes(visita),texto);
+  evento('#confirmarVendedorRif','change',true);
+  click('[data-vendedor="registrar"]');
+  const modal = $('dialog.confirmar-prepedido');
+  assert.match(modal.textContent,/Día de visita\s*Miércoles, Sábado/);
+  modal.returnValue = 'si';
+  modal.dispatchEvent(new Event('close'));
+  await pausa(50);
+  assert.ok($('.registro-ok'),$('#estadoEnvioPV')?.textContent);
+  assert.ok($('#contenidoCarrito .nota-pedido').textContent.includes(visita));
+  texto = '';
+  click('[data-pedido="copiar"]');
+  click('[data-pedido="imagen"]');
+  $('script[src="html2canvas.min.js"]').onload();
+  await pausa(15);
+  for (const salida of [texto, imagen]) {
+    assert.match(salida,/Nota del pedido[\s\S]*Día de visita: Miércoles, Sábado/);
+    assert.equal(salida.split('Día de visita').length,2);
+  }
+});
+test('La visita se compone sin modificar la observación ni deducir días de la fecha de venta', () => {
+  const ctx = {window:{}};
+  runInNewContext(leer('visitas.js'),ctx);
+  const {notaPedido} = ctx.window.Visitas;
+  const cliente = Object.freeze({nota:'Entregar en portería'});
+  const orden = {dia:'2026-12-01',cliente,asignacion:{}};
+  assert.equal(notaPedido(orden),'Día de visita: Sin asignar\nEntregar en portería');
+  assert.equal(notaPedido({cliente}),cliente.nota);
+  assert.equal(notaPedido({}),'');
+  orden.asignacion.diaVisita = 'MIE, MIE';
+  assert.equal(notaPedido(orden),'Día de visita: Miércoles\nEntregar en portería');
+});
 test('Panel privado muestra días del maestro, filtra el mes y permite ver el detalle', async () => {
   const admin = await pagina({admin:true});
   admin.click('[data-tab="pedidos"]');
@@ -343,13 +406,15 @@ test('Panel privado muestra días del maestro, filtra el mes y permite ver el de
   ctx.window=ctx;
   for (const f of ['comun.js','visitas.js']) runInNewContext(leer(f),ctx,{filename:f});
   const filtros = [];
+  let rol = 'vendedor';
   ctx.VJ.esClaveAcceso = async()=>false;
   ctx.VJ.conector = async(accion,d) => {
-    if (accion==='pv.sesion') return {rol:'vendedor',nombre:'Asesor'};
+    if (accion==='pv.sesion') return {rol,nombre:'Asesor'};
+    if (accion==='pv.asesores') return {asesores:[]};
     if (accion==='pv.analitica') return {dias:[],asesores:[],totales:{pedidos:1,clientes:1,centavos:250},visitas:[0,1,0,1,0,0,0,0]};
     assert.equal(accion,'pv.listar');
     filtros.push(d);
-    return {dias:[],total:1,ordenes:[{id:'p',numero:'PV-1',cliente:{nombre:'Cliente'}, dia:'2026-12-01',
+    return {dias:[],total:1,ordenes:[{id:'p',numero:'PV-1',cliente:{nombre:'Cliente',nota:'Tocar <timbre>'}, dia:'2026-12-01',
       registrado_en:'2026-12-01T10:00:00Z',asignacion:{diaVisita:'LUN / MIE'},visitaDesdeMaestro:true,lineas:[],totales:{final:2.5}}]};
   };
   runInNewContext(leer('pedidos-vendedores.js'),ctx);
@@ -364,4 +429,16 @@ test('Panel privado muestra días del maestro, filtra el mes y permite ver el de
   assert.match($('#tablaPV tbody td:nth-child(2)').textContent,/Lunes.*Miércoles.*Maestro actual/);
   await $('#tablaPV').onclick({target:$('[data-detalle]')});
   assert.match($('#detallePV').textContent,/Día de visita.*Miércoles/);
+  const nota = $('#detallePV .nota-pedido');
+  assert.match(nota.textContent,/Día de visita:.*Lunes.*Miércoles.*Maestro actual[\s\S]*Tocar <timbre>/);
+  assert.equal(nota.querySelector('timbre'), null);
+  $('#filtrosPV').reset = () => {};
+  $('#salirPV').onclick();
+  rol = 'admin';
+  $('#clavePV').value='solo-prueba-admin';
+  await $('#accesoPV').onsubmit({currentTarget:$('#accesoPV'),preventDefault(){}});
+  await $('#tablaPV').onclick({target:$('[data-detalle]')});
+  $('#gestionarPV').onclick();
+  assert.match($('#editorPV .nota-pedido').textContent,/Día de visita:.*Lunes.*Miércoles/);
+  assert.equal($('#notaPV').value,'Tocar <timbre>');
 });

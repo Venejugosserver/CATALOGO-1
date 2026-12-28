@@ -629,7 +629,7 @@
     try {
       const p = await verificarPerfil(c);
       if (clavePerfil(pedido.cliente) === clave && salida.isConnected)
-        salida.textContent = [p.nombre, p.documento, p.asesor, p.zona, VJ.textoSector(p.sector), p.diaVisita].filter(Boolean).join(' · ');
+        salida.textContent = [p.nombre, p.documento, p.asesor, p.zona, VJ.textoSector(p.sector), 'Día de visita: ' + Visitas.texto(p.diaVisita)].filter(Boolean).join(' · ');
     } catch (e) {
       if (clavePerfil(pedido.cliente) === clave && salida.isConnected) salida.textContent = e.message;
     }
@@ -687,7 +687,7 @@
     salida.innerHTML = `<dl class="ficha-cliente"><dt>Cliente</dt><dd>${esc(perfil.nombre)}</dd><dt>Este es tu vendedor</dt><dd>${esc(perfil.asesor)}</dd>
       <dt>Zona de cobertura</dt><dd>${esc(perfil.zona || 'Pendiente del maestro')}</dd>
       <dt>Sector</dt><dd>${esc(VJ.textoSector(perfil.sector) || 'Pendiente del maestro')}</dd>
-      ${perfil.diaVisita ? `<dt>Día de visita</dt><dd>${esc(perfil.diaVisita)}</dd>` : ''}</dl>`;
+      <dt>Día de visita</dt><dd>${esc(Visitas.texto(perfil.diaVisita))}</dd></dl>`;
     if (!perfil.habilitado) {
       salida.insertAdjacentHTML('beforeend', '<p>Tu perfil está pendiente de activación. Contacta a tu vendedor.</p>');
     } else {
@@ -944,6 +944,10 @@
         ${registrado ? '<button class="btn btn-azul btn-ancho" data-pedido="nuevo">Nuevo pedido</button>' : '<button class="btn btn-ancho" data-pedido="vaciar">Vaciar pedido</button>'}
       </div>`;
   }
+  function notaPedidoHTML(orden) {
+    const nota = Visitas.notaPedido(orden);
+    return nota ? `<div class="nota-pedido" style="margin:12px 0;padding:10px 12px;border-left:4px solid var(--azul-700);background:#eff4ff;color:#12294e;font-size:14px;overflow-wrap:anywhere"><strong>Nota del pedido</strong><br>${esc(nota).replace(/\n/g, '<br>')}</div>` : '';
+  }
   function renderCarritoRegistrado() {
     const r = pedido.registro, c = r.cliente || {};
     $('#contenidoCarrito').innerHTML = `
@@ -952,11 +956,10 @@
         <div><strong>${r.numero ? 'Prepedido ' + esc(r.numero) : 'Prepedido registrado'}</strong>
           <span>${r.asignacion ? 'Asesor ' + esc(r.asignacion.asesor) + ' · Zona ' + esc(r.asignacion.zona || 'Pendiente del maestro') : 'Registro anterior'} · ${esc(fechaLarga(r.registrado_en))}</span>
           ${VJ.textoSector(r.asignacion?.sector) ? `<span>Sector: ${esc(VJ.textoSector(r.asignacion.sector))}</span>` : ''}
-          ${r.asignacion ? `<span>Día de visita: ${esc(r.asignacion.diaVisita || 'Sin asignar')}</span>` : ''}
           <span>${r.estado === 'enviado' ? 'Pedido guardado. Para solicitar cambios, contacta a tu vendedor.' : 'Registro anterior pendiente. Vincula el perfil del cliente para enviarlo.'}</span>
           ${r.estado === 'enviado' ? '' : '<button class="btn btn-mini" data-pedido="reenviar" style="margin-top:6px">Vincular pedido anterior</button>'}
         </div>
-      </div>` + r.lineas.map(l => {
+      </div>` + notaPedidoHTML(r) + r.lineas.map(l => {
         const p = porId.get(l.id) || { id: l.id, producto: l.producto, marca: l.marca, categoria: 'otros', imagen: '' };
         return `<div class="linea-pedido congelada" data-id="${l.id}">
           <div class="cab-linea">
@@ -968,7 +971,7 @@
           <div class="total-linea">${dinero(l.totalLinea)}${r.tasa ? `<span class="bs-linea">${bsDe(l.totalLinea, r)}</span>` : ''}</div>
         </div>`;
       }).join('') + `
-      <p class="nota">${AVISO_DOCUMENTO}</p><dl class="ficha-cliente"><dt>Documento</dt><dd>${esc(c.documento || 'Pendiente de vincular')}</dd><dt>Cliente</dt><dd>${esc(c.nombre || '—')}</dd>${c.telefono ? `<dt>Teléfono</dt><dd>${esc(c.telefono)}</dd>` : ''}${c.direccion ? `<dt>Dirección</dt><dd>${esc(c.direccion)}</dd>` : ''}${c.nota ? `<dt>Nota</dt><dd>${esc(c.nota)}</dd>` : ''}</dl>`;
+      <p class="nota">${AVISO_DOCUMENTO}</p><dl class="ficha-cliente"><dt>Documento</dt><dd>${esc(c.documento || 'Pendiente de vincular')}</dd><dt>Cliente</dt><dd>${esc(c.nombre || '—')}</dd>${c.telefono ? `<dt>Teléfono</dt><dd>${esc(c.telefono)}</dd>` : ''}${c.direccion ? `<dt>Dirección</dt><dd>${esc(c.direccion)}</dd>` : ''}</dl>`;
     $('#pieCarrito').innerHTML = resumenHTML(r) + botonesHTML(true);
     animarTotales();
   }
@@ -1111,7 +1114,8 @@
         <dl class="datos-envio">
           ${perfil ? `<dt>Cliente</dt><dd>${esc(perfil.nombre)}</dd><dt>Vendedor</dt><dd>${esc(perfil.asesor)}</dd>
           ${perfil.zona ? `<dt>Zona</dt><dd>${esc(perfil.zona)}</dd>` : ''}
-          ${VJ.textoSector(perfil.sector) ? `<dt>Sector</dt><dd>${esc(VJ.textoSector(perfil.sector))}</dd>` : ''}` : ''}
+          ${VJ.textoSector(perfil.sector) ? `<dt>Sector</dt><dd>${esc(VJ.textoSector(perfil.sector))}</dd>` : ''}
+          <dt>Día de visita</dt><dd>${esc(Visitas.texto(perfil.diaVisita))}</dd>` : ''}
           <dt>Documento</dt><dd>${esc(c.documento)}</dd>
           ${descuento && sn.vendedor ? `<dt>Responsable del descuento</dt><dd>${esc(sn.vendedor.nombre)}</dd>` : ''}
         </dl>
@@ -1207,12 +1211,14 @@
     if (sn.version) l.push('Comprobante de la revisión ' + sn.version);
     l.push(AVISO_DOCUMENTO);
     if (c.documento) l.push('Documento: ' + c.documento);
-    if (sn.asignacion) l.push('Vendedor de la factura: ' + sn.asignacion.asesor, 'Zona: ' + (sn.asignacion.zona || 'Pendiente del maestro'), 'Día de visita: ' + (sn.asignacion.diaVisita || 'Sin asignar'));
+    if (sn.asignacion) l.push('Vendedor de la factura: ' + sn.asignacion.asesor, 'Zona: ' + (sn.asignacion.zona || 'Pendiente del maestro'));
     if (VJ.textoSector(sn.asignacion?.sector)) l.push('Sector: ' + VJ.textoSector(sn.asignacion.sector));
     if (c.nombre) l.push('Cliente: ' + c.nombre);
     if (c.telefono) l.push('Teléfono: ' + c.telefono);
     if (c.direccion) l.push('Dirección: ' + c.direccion);
-    if (c.nombre || c.telefono || c.direccion) l.push('');
+    const nota = Visitas.notaPedido(sn);
+    if (nota) l.push('', '*Nota del pedido*', nota);
+    if (nota || c.nombre || c.telefono || c.direccion) l.push('');
     for (const x of sn.lineas) l.push(`• ${x.q} × ${x.producto}${x.unidad ? ' (' + VJ.nombreUnidad(x.unidad) + ')' : ''}${x.codigo ? ' [' + x.codigo + ']' : ''} — ${dinero(x.precioFinal)}${x.dv ? ` (vendedor -${x.dv}%)` : ''} = ${dinero(x.totalLinea)}`);
     l.push('');
     if (t.ahorro > 0) l.push('Ahorro por promociones: ' + dinero(t.ahorro));
@@ -1222,7 +1228,6 @@
     l.push('*Total: ' + dinero(t.final) + '*');
     if (sn.tasa) l.push(`Total en bolívares: ${bsDe(t.final, sn)} (tasa BCV ${VJ.dineroBs(sn.tasa.tasa)}${sn.tasa.fecha ? ' del ' + sn.tasa.fecha.split('-').reverse().join('/') : ''}; referencial)`);
     if (sn.numero && sn.vendedor) l.push(`Descuento autorizado por ${sn.vendedor ? sn.vendedor.nombre : '—'}`);
-    if (c.nota) l.push('', 'Nota: ' + c.nota);
     return l.join('\n');
   }
   let cargaCaptura;
@@ -1244,11 +1249,12 @@
       <div class="ficha-comprobante">
         ${c.nombre ? `<div><strong>Cliente:</strong> ${esc(c.nombre)}</div>` : ''}
         ${c.documento ? `<div><strong>Documento:</strong> ${esc(c.documento)}</div>` : ''}
-        ${sn.asignacion ? `<div><strong>Vendedor de la factura:</strong> ${esc(sn.asignacion.asesor)}</div><div><strong>Zona:</strong> ${esc(sn.asignacion.zona || 'Pendiente del maestro')}</div><div><strong>Día de visita:</strong> ${esc(sn.asignacion.diaVisita || 'Sin asignar')}</div>` : ''}
+        ${sn.asignacion ? `<div><strong>Vendedor de la factura:</strong> ${esc(sn.asignacion.asesor)}</div><div><strong>Zona:</strong> ${esc(sn.asignacion.zona || 'Pendiente del maestro')}</div>` : ''}
         ${VJ.textoSector(sn.asignacion?.sector) ? `<div><strong>Sector:</strong> ${esc(VJ.textoSector(sn.asignacion.sector))}</div>` : ''}
         ${c.telefono ? `<div><strong>Teléfono:</strong> ${esc(c.telefono)}</div>` : ''}
         ${c.direccion ? `<div><strong>Dirección:</strong> ${esc(c.direccion)}</div>` : ''}
       </div>
+      ${notaPedidoHTML(sn)}
       <table><thead><tr><th>Producto</th><th class="num">Cant.</th><th class="num">Precio</th><th class="num">Total</th></tr></thead><tbody>
       ${sn.lineas.map(x => `<tr><td>${esc(x.producto)}<div style="color:var(--gris);font-size:11.5px">${esc(x.marca)}${x.unidad ? ' · ' + esc(VJ.nombreUnidad(x.unidad)) : ''}${x.codigo ? ' · Cód. ' + esc(x.codigo) : ''}${x.descCatalogo ? ' · -' + x.descCatalogo + '%' : ''}${x.dv ? ' · vendedor -' + x.dv + '%' : ''}</div></td><td class="num">${x.q}</td><td class="num">${dinero(x.precioFinal)}</td><td class="num">${dinero(x.totalLinea)}</td></tr>`).join('')}
       </tbody></table>
@@ -1258,7 +1264,6 @@
       ${t.descTotal > 0 ? `<div style="display:flex;justify-content:space-between;margin-top:6px;font-size:14px;font-weight:700"><span>Descuento total del pedido (${t.descTotalPct}%)</span><span>-${dinero(t.descTotal)}</span></div>` : ''}
       <div style="display:flex;justify-content:space-between;margin-top:8px;border-top:2px solid var(--linea);padding-top:10px"><strong style="font-size:18px">Total</strong><span class="tot">${dinero(t.final)}</span></div>
       ${sn.tasa ? `<div style="display:flex;justify-content:space-between;margin-top:6px;font-size:14px"><span>Total en bolívares · tasa BCV ${VJ.dineroBs(sn.tasa.tasa)}${sn.tasa.fecha ? ' del ' + esc(sn.tasa.fecha.split('-').reverse().join('/')) : ''}</span><strong>${bsDe(t.final, sn)}</strong></div>` : ''}
-      ${c.nota ? `<div style="margin-top:10px;font-size:13px"><strong>Nota:</strong> ${esc(c.nota)}</div>` : ''}
       ${sn.numero && sn.vendedor ? `<div style="margin-top:10px;font-size:12.5px"><strong>Descuento autorizado por:</strong> ${esc(sn.vendedor ? sn.vendedor.nombre : '—')}</div>` : ''}
       <p class="nota-comprobante">${esc(AVISO_DOCUMENTO)}</p><div style="margin-top:14px;font-size:11px;color:var(--gris)">Solicitud de pedido sujeta a confirmación de disponibilidad y precio. ${esc((window.VJ_LEGAL && VJ_LEGAL.empresa.razon) || '')} · RIF ${esc((window.VJ_LEGAL && VJ_LEGAL.empresa.rif) || '')}</div>`;
     btn.disabled = true; const txt = btn.textContent; btn.textContent = 'Generando…';

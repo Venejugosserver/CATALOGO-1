@@ -211,22 +211,28 @@
       if (seq === consulta) mensaje(e.message);
     }
   }
+  function visitaNota(o, enEditor = false) {
+    const dia = datos(o).diaVisita;
+    const ayuda = enEditor && o.asignacion && !Visitas.leer(dia)?.length
+      ? '<small class="pv-origen">Revisa la columna H en Maestro de clientes y confirma que el archivo esté activo.</small>' : '';
+    return 'Día de visita: ' + chipDia(dia, o.visitaDesdeMaestro) + ayuda;
+  }
   function ver(o) {
     const a = datos(o),
       c = o.cliente;
     $('detallePV').innerHTML = `<h2>Orden ${esc(o.numero)}</h2><dl class="pv-datos">
       <dt>Fecha</dt><dd>${esc(fecha(o.registrado_en))}</dd><dt>Estado</dt><dd>${esc(o.situacion)} · revisión ${o.version}</dd>
-      <dt>Factura</dt><dd>${esc(o.numeroFactura || 'Pendiente')}</dd><dt>Día de visita</dt><dd>${chipDia(a.diaVisita, o.visitaDesdeMaestro)}</dd><dt>Cliente</dt><dd>${esc(c.nombre)}</dd><dt>Documento</dt><dd>${esc(a.documento || 'Sin vincular')}</dd><dt>Código</dt><dd>${esc(a.codigo || '—')}</dd>
+      <dt>Factura</dt><dd>${esc(o.numeroFactura || 'Pendiente')}</dd><dt>Cliente</dt><dd>${esc(c.nombre)}</dd><dt>Documento</dt><dd>${esc(a.documento || 'Sin vincular')}</dd><dt>Código</dt><dd>${esc(a.codigo || '—')}</dd>
       <dt>Vendedor de la factura</dt><dd>${esc(a.asesor || 'Sin vincular')}</dd><dt>Zona</dt><dd>${esc(a.zona || '—')}</dd>
       ${VJ.textoSector(a.sector) ? `<dt>Sector</dt><dd>${esc(VJ.textoSector(a.sector))}</dd>` : ''}
       ${[
         ['Teléfono', c.telefono],
-        ['Dirección', c.direccion],
-        ['Nota', c.nota]
+        ['Dirección', c.direccion]
       ]
         .filter((x) => x[1])
         .map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`)
-        .join('')}</dl>
+        .join('')}
+      <dt>Nota del pedido</dt><dd class="nota-pedido">${visitaNota(o)}${c.nota ? '<br>' + esc(c.nota).replace(/\n/g, '<br>') : ''}</dd></dl>
       ${o.detalleIncompleto ? '<p>El registro anterior conserva el total, pero el detalle original está incompleto.</p>' : ''}<div class="pv-tabla"><table><thead><tr><th>Producto</th><th>Cantidad</th><th>Precio unitario</th><th>Importe</th></tr></thead><tbody>${o.lineas.map((l) => `<tr><td>${esc(l.producto)}</td><td>${l.q}</td><td>${dinero(l.precioFinal)}</td><td>${dinero(l.totalLinea)}</td></tr>`).join('')}</tbody></table></div>
       ${o.totales.pedido ? `<p>Descuento sobre el pedido · ${dinero(o.totales.pedido)}</p>` : ''}<p><strong>Total · ${dinero(o.totales.final)}</strong></p><p>${avisoDocumento}</p><button class="btn" id="imprimirPV">Imprimir comprobante</button>${admin ? '<button class="btn" id="gestionarPV">Gestionar esta orden</button>' : ''}`;
     $('detallePV').hidden = false;
@@ -259,10 +265,12 @@
       <div class="pv-tabla"><table><thead><tr><th>Producto</th><th>Cantidad</th><th></th></tr></thead><tbody id="lineasPV">${o.lineas.map(fila).join('')}</tbody></table></div>
       <label class="campo"><span>Agregar producto del catálogo</span><input id="productoPV" list="catalogoPV" placeholder="ID o elige un producto"><datalist id="catalogoPV"></datalist></label><button class="btn" type="button" id="agregarPV">Agregar línea</button>
       <details ${o.asignacion ? '' : 'open'}><summary>Vincular o cambiar perfil de cliente</summary><label class="campo"><span>Documento</span><input id="docPV" autocomplete="off"></label><label class="campo"><span>Código del cliente</span><input id="codigoPV" autocomplete="off"></label></details>
-      <label class="campo"><span>Nota de la orden</span><textarea id="notaPV" maxlength="500">${esc(o.cliente.nota || '')}</textarea></label>
+      <div class="campo"><strong>Nota del pedido</strong><div class="nota-pedido">${visitaNota(o, true)}</div>
+        <label for="notaPV">Observaciones</label><textarea id="notaPV" maxlength="500"></textarea></div>
       <label class="campo"><span>Motivo del cambio o anulación</span><input id="motivoPV" maxlength="300" required></label>
       <button class="btn btn-primario" type="submit">Guardar modificación</button><button class="btn pv-anular" type="button" id="anularPV">Anular orden</button></form>`
     );
+    $('notaPV').value = o.cliente.nota || '';
     if (productos) opciones();
   }
   function opciones() {

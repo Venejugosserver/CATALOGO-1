@@ -24,5 +24,16 @@
   }
   const esCabecera = t => /^(?:DIA(?:S)? (?:DE )?(?:LA )?VISITAS?|VISITAS?(?: (?:DEL? )?(?:ASESOR|VENDEDOR|CLIENTE|COMERCIAL|DIA))?|DIA(?:S)? (?:DE )?(?:RUTA|ATENCION))$/.test(
     norm(t).replace(/[^A-Z0-9]+/g,' ').trim());
-  window.Visitas = { dias, leer, esCabecera };
+  function texto(valor) {
+    const lista = leer(valor);
+    if (!lista) return 'Revisar · ' + String(valor).trim();
+    return lista.join(', ') || 'Sin asignar';
+  }
+  // La asignación es del maestro. Nunca se guarda dentro del comentario editable.
+  function notaPedido(orden) {
+    const visita = orden.asignacion ? 'Día de visita: ' + texto(orden.asignacion.diaVisita) : '';
+    const comentario = String(orden.cliente?.nota || '').trim();
+    return [visita, comentario].filter(Boolean).join('\n');
+  }
+  window.Visitas = { dias, leer, esCabecera, texto, notaPedido };
 })();
