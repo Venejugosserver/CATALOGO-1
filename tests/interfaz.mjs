@@ -202,6 +202,67 @@ test('Navegación en el catálogo publicado sin cargar más de 60 tarjetas por p
   await pausa(140);
   assert.ok($('#grid [data-id="' + visibles[0].id + '"]'));
 });
+async function publicarPromocionEliminada(accion, falla = false) {
+  const escrituras = [], blobs = new Map(), tree = [];
+  const remoto = (ruta, opciones) => {
+    if (opciones.method && opciones.method !== 'GET') escrituras.push(ruta);
+    const responder = x => new Response(JSON.stringify(x));
+    if (falla) return new Response('{"message":"Sin conexión"}', {status:503});
+    if (ruta.endsWith('/git/ref/heads/main')) return responder({object:{sha:'base'}});
+    if (ruta.endsWith('/git/commits/base')) return responder({tree:{sha:'arbol'}});
+    if (ruta.endsWith('/git/trees/arbol?recursive=1')) return responder({tree});
+    const texto = blobs.get(ruta.split('/').pop());
+    if (texto) return responder({content:Buffer.from(texto).toString('base64')});
+    throw new Error('Solicitud no esperada en la prueba de sincronización');
+  };
+  const datos = {'promociones.json':[{id:'mes',titulo:'Descuento del mes',productos:[8]}]};
+  const app = await pagina({admin:true,articulos:[item],datos,remoto});
+  const { $, ctx, local, click } = app;
+  const esperar = async condicion => {
+    for (let n = 0; n < 100 && !condicion(); n++) await pausa(20);
+    assert.ok(condicion(), $('#cuerpoPublicar').textContent);
+  };
+  await esperar(() => $('[data-pr="'+accion+'"]'));
+  const prod = ctx.VJ.normalizarInventario([item]).productos;
+  for (const [path, texto] of [['precios.json',JSON.stringify(prod,null,1)+'\n'],['promociones.json','[]\n']]) {
+    const sha = await ctx.VJ.shaGitBlob(texto);
+    tree.push({path,sha,type:'blob'});
+    blobs.set(sha,texto);
+  }
+  local.setItem('vj_cfg',JSON.stringify({owner:'prueba',repo:'ficticio'}));
+  local.setItem('vj_token','simulado');
+  ctx.confirm = () => true;
+  click('[data-tab="promociones"]');
+  click('[data-pr="'+accion+'"]');
+  await esperar(() => local.getItem('vj_borrador_inventario'));
+  click('#btnPublicar');
+  click('#confirmarPublicar');
+  await esperar(() => $('#pasosPublicar .fallo') || $('#estadoCambios').textContent === 'Al día con GitHub');
+  assert.deepEqual(escrituras,[]);
+  return app;
+}
+test('Si la promoción ya fue eliminada en GitHub, sincroniza sin escribir ni pedir reintentar', async () => {
+  const { $, local } = await publicarPromocionEliminada('borrar');
+  assert.equal($('#estadoCambios').textContent,'Al día con GitHub',$('#pasosPublicar').textContent);
+  assert.equal($('#btnDeshacer').hidden,true);
+  assert.equal(local.getItem('vj_borrador_inventario'),null);
+  assert.equal($('#pasosPublicar .fallo, #confirmarPublicar'),null);
+  assert.match($('#cuerpoPublicar').textContent,/Ya estaba al día/);
+  assert.doesNotMatch($('#cuerpoPublicar').textContent,/Creando la publicación|Actualizando la rama|Publicado\./);
+  assert.match($('#piePublicar').textContent,/Listo/);
+});
+test('Una edición sobre una promoción eliminada en GitHub conserva el borrador y advierte del conflicto', async () => {
+  const { $, local } = await publicarPromocionEliminada('activar');
+  assert.match($('#cuerpoPublicar').textContent,/Conservamos tu borrador/);
+  assert.match($('#estadoCambios').textContent,/Sin publicar/);
+  assert.ok(local.getItem('vj_borrador_inventario'));
+});
+test('Si GitHub no responde correctamente se mantiene Reintentar y el borrador', async () => {
+  const { $, local } = await publicarPromocionEliminada('borrar',true);
+  assert.equal($('#confirmarPublicar').textContent,'Reintentar');
+  assert.ok($('#pasosPublicar .fallo'));
+  assert.ok(local.getItem('vj_borrador_inventario'));
+});
 test('La publicación simulada conserva la foto remota junto con la visibilidad y los textos', async () => {
   const articulos = [{ ...item, descripcion: 'De origen', descripcionAlmacen: 'De origen' }];
   const foto = 'img/productos/nueva.webp';
