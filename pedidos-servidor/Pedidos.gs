@@ -482,6 +482,9 @@ function pvVisitasConsulta() {
 }
 function pvListar(d, cuenta) {
   const h = pvLibro().getSheetByName(PV_ORDENES);
+  const diaPedido = Number(d.diaPedido || 0);
+  if (!Number.isInteger(diaPedido) || diaPedido < 0 || diaPedido > 7)
+    pvFalla('Revisa el día del pedido.');
   const desde = d.desde || '',
     hasta = d.hasta || '';
   if (
@@ -494,7 +497,9 @@ function pvListar(d, cuenta) {
   const todos = [...pvIndiceOrdenes(h).values()];
   const refs = todos
     .filter(
-      (r) => (!desde || r.dia >= desde) && (!hasta || r.dia <= hasta) && (!idx || r.asesor === idx)
+      // r.dia es la fecha local de Caracas. Se filtra antes de paginar y calcular totales.
+      (r) => (!desde || r.dia >= desde) && (!hasta || r.dia <= hasta) && (!idx || r.asesor === idx) &&
+        (!diaPedido || (new Date(r.dia + 'T00:00:00Z').getUTCDay() || 7) === diaPedido)
     )
     .sort(
       (a, b) =>
@@ -521,7 +526,7 @@ function pvListar(d, cuenta) {
       }
       dias.set(dia, resumen);
     }
-    return { ordenes, total: refs.length, dias: Array.from(dias.values()).sort((a, b) => b.dia.localeCompare(a.dia)) };
+    return { ordenes, total: refs.length, diaPedidoAplicado: diaPedido, dias: Array.from(dias.values()).sort((a, b) => b.dia.localeCompare(a.dia)) };
   }
   // Con filtros de contenido: descifra por bloques solo las revisiones vigentes del alcance autorizado.
   const resultados = new Set(), enMemoria = new Map();
@@ -545,7 +550,7 @@ function pvListar(d, cuenta) {
   const faltan = seleccion.filter(r => !enMemoria.has(r.id));
   pvLeerBloques(h, faltan, (o, ref) => enMemoria.set(ref.id, visitas.completar(o)));
   for (const ref of seleccion) ordenes.push(enMemoria.get(ref.id));
-  return { ordenes, total: resultados.size, dias: Array.from(dias.values()).sort((a, b) => b.dia.localeCompare(a.dia)) };
+  return { ordenes, total: resultados.size, diaPedidoAplicado: diaPedido, dias: Array.from(dias.values()).sort((a, b) => b.dia.localeCompare(a.dia)) };
 }
 /* ---------------- Caché y analítica ---------------- */
 function pvCache() {

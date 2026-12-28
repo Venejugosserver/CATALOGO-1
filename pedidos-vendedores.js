@@ -26,7 +26,9 @@
       .format(f).split('-').map(Number);
     return { y, m };
   }
-  const hoyCaracas = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Caracas' }).format(new Date());
+  const fechaCaracas = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Caracas' });
+  const hoyCaracas = () => fechaCaracas.format(new Date());
+  const diaDeOrden = o => o.dia || fechaCaracas.format(new Date(o.registrado_en));
   if (window.self !== window.top) document.body.classList.add('pv-integrado');
   const DIAS = Visitas.dias;
   const DIAS_CORTOS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -72,8 +74,10 @@
     });
   const datos = (o) => o.asignacion || {};
   const borradores = new Map();
+  let visitasEnServidor = null;
   function salir() {
     consulta++;
+    visitasEnServidor = null;
     token = '';
     admin = false;
     inventario = false;
@@ -135,39 +139,88 @@
     const marca = (llave, etiqueta) => editable
       ? `<input type="checkbox" data-marca="${llave}" aria-label="${etiqueta} ${esc(o.numero)}" ${control[llave] ? 'checked' : ''}>`
       : control[llave] ? 'Sí' : '—';
-    return `<tr data-orden="${i}" class="dia-${numFecha(o.dia || String(o.registrado_en).slice(0, 10))}"><td>${esc(fecha(o.registrado_en))}</td><td>${chipDia(a.diaVisita, o.visitaDesdeMaestro)}</td><td>${esc(o.numero)}</td><td>${factura}</td><td>${esc(o.cliente.nombre)}<br>${esc(a.documento || 'Sin vincular')}</td><td>${esc(a.asesor || 'Sin vincular')}<br>${esc(a.zona || '—')}</td><td>${etiquetas[estado]}</td><td>${dinero(o.totales.final)}</td><td>${marca('revisado','Revisado')}</td><td>${marca('elaborado','Elaborado')}</td><td><button class="btn" data-detalle="${i}">Ver orden</button>${editable ? '<button class="btn btn-azul" data-guardar>Guardar</button>' : ''}</td></tr>`;
+    return `<tr data-orden="${i}" class="dia-${numFecha(diaDeOrden(o))}"><td>${esc(fecha(o.registrado_en))}</td><td>${chipDia(a.diaVisita, o.visitaDesdeMaestro)}</td><td>${esc(o.numero)}</td><td>${factura}</td><td>${esc(o.cliente.nombre)}<br>${esc(a.documento || 'Sin vincular')}</td><td>${esc(a.asesor || 'Sin vincular')}<br>${esc(a.zona || '—')}</td><td>${etiquetas[estado]}</td><td>${dinero(o.totales.final)}</td><td>${marca('revisado','Revisado')}</td><td>${marca('elaborado','Elaborado')}</td><td><button class="btn" data-detalle="${i}">Ver orden</button>${editable ? '<button class="btn btn-azul" data-guardar>Guardar</button>' : ''}</td></tr>`;
   }
   function tablaTotales(dias) {
     if (!dias.length) return '';
     return `<h3>Total por fecha del pedido</h3><div class="pv-tabla"><table><thead><tr><th>Fecha</th><th>Pedidos vigentes</th><th>Total USD</th></tr></thead><tbody>${dias.map(d => `<tr class="dia-${numFecha(d.dia)}"><td>${esc(d.dia)} <span class="pv-dia dia-${numFecha(d.dia)}">${DIAS_CORTOS[numFecha(d.dia) - 1]}</span></td><td>${d.cantidad}</td><td>${dinero(d.centavos / 100)}</td></tr>`).join('')}</tbody></table></div>`;
   }
-  // El conector 2.0 ya limita cada consulta al vendedor autenticado.
-  // Durante la actualización, filtra todas sus páginas antes de calcular los totales.
-  async function listarAnterior(primera, f, seq) {
-    let lista = f.offset ? [] : primera.ordenes.slice();
+  // Para versiones que guardaban el día solo al crear la orden. Consulta únicamente
+  // perfiles de órdenes autorizadas, con el mismo documento, código y asesor.
+  async function recuperarVisitas(lista, seq) {
+    const grupos = new Map();
+    lista.forEach((orden, i) => {
+      const {documento, codigo, asesor, diaVisita} = datos(orden);
+      if (!documento || !asesor || !codigo || codigo === '0' || Visitas.leer(diaVisita)?.length !== 0) return;
+      const clave = JSON.stringify([documento, codigo, asesor]);
+      if (!grupos.has(clave)) grupos.set(clave, {documento, codigo, asesor, indices:[]});
+      grupos.get(clave).indices.push(i);
+    });
+    // Evita disparar una consulta por cada cliente en un histórico masivo.
+    if (grupos.size > 40) return 'Hay más de 40 clientes sin visita. Acota las fechas o actualiza Pedidos.gs para consultar el maestro por lotes.';
+    const cola = [...grupos.values()];
+    let fallo = false;
+    async function consultar() {
+      while (seq === consulta && cola.length) {
+        const {documento, codigo, asesor, indices} = cola.shift();
+        try {
+          const {perfil} = await VJ.conector('pv.perfil', {documento, codigo, asesor}, 20000);
+          if (seq !== consulta) return;
+          if (perfil?.documento !== documento || normDia(perfil.asesor) !== normDia(asesor) ||
+              !Visitas.leer(perfil.diaVisita)?.length) continue;
+          for (const i of indices) {
+            const o = lista[i];
+            lista[i] = {...o, asignacion:{...o.asignacion, diaVisita:perfil.diaVisita}, visitaDesdeMaestro:true};
+          }
+        } catch { fallo = true; }
+      }
+    }
+    await Promise.all([consultar(), consultar(), consultar()]);
+    return fallo ? 'No se pudieron verificar todas las visitas. Revisa las órdenes sin asignar.' : '';
+  }
+  // Mientras el conector anterior no filtre estos días, se completa la
+  // consulta del rol actual antes de paginar y calcular los totales.
+  async function listarAnterior(primera, f, seq, remotos) {
+    const lista = remotos.offset ? [] : primera.ordenes.slice();
     for (let n = lista.length; n < primera.total; n += 40) {
       if (seq !== consulta) return null;
-      const pagina = await api('listar', { ...f, offset: n });
+      const pagina = await api('listar', { ...remotos, offset: n });
       lista.push(...pagina.ordenes);
       if (pagina.ordenes.length < 40) break;
     }
+    if (seq !== consulta) return null;
+    const advertencia = f.visita && !visitasEnServidor ? await recuperarVisitas(lista, seq) : '';
+    if (seq !== consulta) return null;
     const norm = x => VJ.normTexto(String(x || '')).toUpperCase();
     const doc = x => norm(x).replace(/[.\s-]/g, '');
     const q = norm(f.buscar);
     const filtrados = lista.filter(o => {
       const a = datos(o);
       const dias = Visitas.leer(a.diaVisita) || [];
-      return (!f.estado || estadoOrden(o) === f.estado) &&
+      return (!f.diaPedido || numFecha(diaDeOrden(o)) === f.diaPedido) &&
+        (!f.estado || estadoOrden(o) === f.estado) &&
         (!f.visita || (dias.length ? dias : ['Sin asignar']).some(d => norm(d) === norm(f.visita))) &&
         (!q || [o.numero, o.numeroFactura, o.cliente.nombre, a.documento, a.codigo, a.asesor, a.zona].some(x => norm(x).includes(q)) || (doc(q) && doc(a.documento).includes(doc(q))));
     });
     const dias = new Map();
     for (const o of filtrados) {
-      const d = dias.get(o.dia) || { dia: o.dia, centavos: 0, cantidad: 0 };
+      const dia = diaDeOrden(o);
+      const d = dias.get(dia) || { dia, centavos: 0, cantidad: 0 };
       if (o.situacion !== 'Anulada') { d.cantidad++; d.centavos += Math.round(100 * o.totales.final); }
-      dias.set(o.dia, d);
+      dias.set(dia, d);
     }
-    return { total: filtrados.length, ordenes: filtrados.slice(f.offset, f.offset + 40), dias: [...dias.values()] };
+    return { total: filtrados.length, ordenes: filtrados.slice(f.offset, f.offset + 40), dias: [...dias.values()], advertencia };
+  }
+  function sinOrdenes(f) {
+    const dia = numVisita(f.visita);
+    const ayuda = dia > 0 ? `No hay órdenes con visita el ${esc(f.visita.toLowerCase())} para estos filtros. Las órdenes sin día asignado se consultan por separado.`
+      : f.diaPedido ? `No hay órdenes registradas el ${DIAS[f.diaPedido - 1].toLowerCase()} para estos filtros.`
+      : 'No hay órdenes para esta consulta.';
+    return `<div class="pv-vacio"><p>${ayuda}</p>
+      ${dia > 0 ? `<button class="btn btn-azul" data-dia-pedido="${dia}">Ver pedidos hechos el ${esc(f.visita.toLowerCase())}</button>
+        <button class="btn" data-sin-visita>Ver sin asignar</button>` : ''}
+      ${f.diaPedido || f.visita ? '<button class="btn" data-todos-dias>Todos los días</button>' : ''}
+      <button class="btn" data-limpiar-filtros>Limpiar filtros</button></div>`;
   }
   async function listar() {
     if (!token) return;
@@ -180,18 +233,22 @@
     $('detallePV').hidden = true;
     try {
       const filtros = { desde: $('desdePV').value, hasta: $('hastaPV').value, asesor: $('asesorPV').value,
-        buscar: $('buscarPV').value.trim(), visita: $('visitaPV').value, estado: estadoFiltro, offset };
-      let r = await api('listar', filtros);
+        buscar: $('buscarPV').value.trim(), visita: $('visitaPV').value, diaPedido: Number($('diaPedidoPV').value), estado: estadoFiltro, offset };
+      const visitaLocal = filtros.visita && visitasEnServidor === false;
+      const remotos = visitaLocal ? {...filtros, visita:'', offset:0} : filtros;
+      let r = await api('listar', remotos);
       if (seq !== consulta) return;
-      if (!Array.isArray(r.dias)) r = await listarAnterior(r, filtros, seq);
+      if (visitaLocal || !Array.isArray(r.dias) || (filtros.diaPedido && r.diaPedidoAplicado !== filtros.diaPedido))
+        r = await listarAnterior(r, filtros, seq, remotos);
       if (!r || seq !== consulta) return;
+      if (offset > 0 && !r.ordenes.length) { offset = 0; return listar(); }
       $('totalesPV').innerHTML = tablaTotales(r.dias);
       ordenes = r.ordenes;
       seleccion = null;
       $('editorPV').replaceChildren();
       $('tablaPV').innerHTML = ordenes.length
         ? `<div class="pv-tabla"><table><thead><tr><th>Fecha del pedido</th><th>Día de visita</th><th>Orden</th><th>Factura</th><th>Cliente y documento</th><th>Vendedor y zona</th><th>Estado</th><th>Total</th><th>Revisado</th><th>Elaborado</th><th>Acciones</th></tr></thead><tbody>${ordenes.map(filaPedido).join('')}</tbody></table></div>`
-        : '<p>No hay órdenes para esta consulta.</p>';
+        : sinOrdenes(filtros);
       $('seleccionPV').innerHTML =
         '<option value="">Selecciona una orden</option>' +
         ordenes
@@ -206,7 +263,7 @@
       $('prevPV').disabled = !offset;
       $('nextPV').disabled = offset + ordenes.length >= r.total;
       $('paginacionPV').hidden = false;
-      if ($('mensajePV').textContent === 'Consultando órdenes…') mensaje('');
+      if ($('mensajePV').textContent === 'Consultando órdenes…') mensaje(r.advertencia || '');
     } catch (e) {
       if (seq === consulta) mensaje(e.message);
     }
@@ -421,6 +478,7 @@
       const pGlobal = inventario && asesorSel && mesStats !== clave ? api('analitica', { desde, hasta }) : null;
       const [vistaData, globalData] = await Promise.all([pVista, pGlobal]);
       if (seq !== consultaAnalitica) return;
+      visitasEnServidor = Array.isArray(vistaData.visitas) && vistaData.visitas.length === 8;
       const baseStats = globalData || (!asesorSel ? vistaData : null);
       if (baseStats) {
         statsAsesores = new Map(baseStats.asesores.map((a) => [normDia(a.asesor), a]));
@@ -548,6 +606,7 @@
     $('desdePV').value = desde;
     $('hastaPV').value = hasta;
     $('buscarPV').value = '';
+    $('diaPedidoPV').value = '';
     $('visitaPV').value = b.dataset.visita;
     if (inventario) $('asesorPV').value = asesorSel;
     colorVisita();
@@ -561,6 +620,9 @@
     const b = e.target.closest('[data-fecha]');
     if (!b) return;
     $('visitaPV').value = '';
+    $('diaPedidoPV').value = '';
+    $('buscarPV').value = '';
+    elegirEstado('');
     colorVisita();
     $('desdePV').value = b.dataset.fecha;
     $('hastaPV').value = b.dataset.fecha;
@@ -602,7 +664,15 @@
   }, 350);
   $('buscarPV').oninput = buscar;
   $('asesorPV').oninput = buscar;
-  $('visitaPV').onchange = () => { colorVisita(); offset = 0; listar(); };
+  function elegirDia(visita, pedido) {
+    $('visitaPV').value = visita;
+    $('diaPedidoPV').value = pedido;
+    colorVisita();
+    offset = 0;
+    return listar();
+  }
+  $('visitaPV').onchange = () => elegirDia($('visitaPV').value, '');
+  $('diaPedidoPV').onchange = () => elegirDia('', $('diaPedidoPV').value);
   function leerControl(fila, o) {
     return { id: o.id, version: o.version, factura: fila.querySelector('[data-factura]').value.trim(),
       revisado: fila.querySelector('[data-marca="revisado"]').checked, elaborado: fila.querySelector('[data-marca="elaborado"]').checked };
@@ -624,6 +694,16 @@
   $('tablaPV').onclick = async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.hasAttribute('data-dia-pedido')) return elegirDia('', b.dataset.diaPedido);
+    if (b.hasAttribute('data-sin-visita')) return elegirDia('Sin asignar', '');
+    if (b.hasAttribute('data-todos-dias')) return elegirDia('', '');
+    if (b.hasAttribute('data-limpiar-filtros')) {
+      for (const id of ['desdePV','hastaPV','buscarPV','asesorPV']) $(id).value = '';
+      asesorSel = '';
+      elegirEstado('');
+      renderVendedores();
+      return elegirDia('', '');
+    }
     const fila = b.closest('[data-orden]'), o = ordenes[Number(fila.dataset.orden)];
     if (b.hasAttribute('data-detalle')) { ver(o); return; }
     if (!inventario || !b.hasAttribute('data-guardar')) return;

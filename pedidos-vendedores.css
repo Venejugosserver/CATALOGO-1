@@ -110,6 +110,12 @@
 .pv-body .campo select:focus { border-color: var(--azul); box-shadow: 0 0 0 3px rgba(31, 79, 209, .18); outline: none; }
 .pv-filtros { align-items: end; }
 .pv-filtros .campo { margin: 0; flex: 1 1 150px; }
+#listadoPV .pv-sub { color: #405579; line-height: 1.5; }
+#listadoPV .pv-filtros { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: .75rem; }
+#listadoPV .pv-filtros .campo { min-width: 0; }
+.pv-vacio { margin-top: 1rem; padding: 1rem; background: #eff4ff; color: #172f57; }
+.pv-vacio p { margin: 0 0 .7rem; }
+.pv-vacio .btn { margin: .2rem .4rem .2rem 0; white-space: normal; height: auto; min-height: 42px; }
 #visitaPV[data-dia] { border-left: 6px solid var(--color-dia); }
 
 /* Distribución con tarjeta lateral */
