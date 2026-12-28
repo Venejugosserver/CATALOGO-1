@@ -334,6 +334,50 @@ test('La vista previa pide confirmar a qué día corresponde cada número y advi
   assert.match(otra.$('#pvVistaVisita').textContent,/Se esperaba.*columna H/);
   assert.match(otra.$('#pvDiasMaestro').textContent,/Viernes · 1/);
 });
+test('Admin compara la celda física del Excel con el día activo y vuelve a comprobar al activar', async () => {
+  const { $, evento, click, ctx } = await importarVisitas([[null,'Título'], cabVisita, cliente(101,'Mié / Sáb')]);
+  const servidor = entorno();
+  const documento = cliente(101)[1];
+  servidor.call({accion:'pv.maestro',token:servidor.admin,filas:[{documento,codigo:'C101',nombre:'Cliente',zona:'Zona',asesor:'Asesor',diaVisita:''}]});
+  const consultas = [];
+  ctx.VJ.conector = async (accion,datos) => {
+    if (accion === 'pv.maestro') return servidor.call({accion,filas:datos.filas,token:servidor.admin});
+    assert.equal(accion,'pv.perfilRif');
+    assert.deepEqual(Object.keys(datos),['documento']);
+    consultas.push(datos.documento);
+    return servidor.call({accion,...datos});
+  };
+  evento('#pvRifVisita','input','J-00000010-1');
+  assert.match($('#pvDiaExcel').textContent,/H3.*Mié \/ Sáb.*Miércoles, Sábado/);
+  assert.equal(consultas.length,0);
+  click('#pvVerificarVisita');
+  await pausa(20);
+  assert.match($('#pvDiaActivo').textContent,/Sin asignar/);
+  assert.match($('#pvComparacion').textContent,/no coinciden/i);
+  click('#pvImportar');
+  await pausa(35);
+  assert.deepEqual(consultas,[documento,documento]);
+  assert.match($('#pvDiaActivo').textContent,/Miércoles, Sábado/);
+  assert.match($('#pvComparacion').textContent,/^Coinciden/);
+  assert.equal($('#pvArchivo').value,'');
+});
+test('La comprobación avisa si el día es numérico o está vacío y descarta respuestas de otro RIF', async () => {
+  const { $, evento, click, ctx } = await importarVisitas([cabVisita, cliente(101,3),cliente(102,'')]);
+  let responder;
+  ctx.VJ.conector = () => new Promise(ok => { responder=ok; });
+  evento('#pvRifVisita','input',cliente(101)[1]);
+  assert.match($('#pvDiaExcel').textContent,/H2.*3.*formato/i);
+  evento('#pvFormatoVisita','change','lun1');
+  assert.match($('#pvDiaExcel').textContent,/H2.*Miércoles/);
+  click('#pvVerificarVisita');
+  evento('#pvRifVisita','input',cliente(102)[1]);
+  responder({perfil:{diaVisita:'Lunes'}});
+  await pausa(15);
+  assert.doesNotMatch($('#pvDiaActivo').textContent,/Lunes/);
+  assert.match($('#pvDiaExcel').textContent,/H3.*vacía/i);
+  evento('#pvRifVisita','input',cliente(103)[1]);
+  assert.match($('#pvDiaExcel').textContent,/no se encontró/i);
+});
 test('La nota lleva los días de H desde el Excel hasta el borrador, confirmación, copia e imagen', async t => {
   const maestro = await importarVisitas([cabVisita, cliente(101,'Mié / Sáb')]);
   maestro.click('#pvImportar');
@@ -343,7 +387,14 @@ test('La nota lleva los días de H desde el Excel hasta el borrador, confirmaci�
   const { $, evento, click, ctx } = await pagina({articulos:[servidor.productosPrueba[0]]});
   let texto, imagen;
   ctx.VJContactoZona = {montar(){}};
-  ctx.VJ.conector = async (accion,datos) => servidor.call({accion,...datos});
+  let primeraConsulta = true;
+  ctx.VJ.conector = async (accion,datos) => {
+    if (accion === 'pv.perfilRif' && primeraConsulta) {
+      primeraConsulta = false;
+      return { perfil: {nombre:'Cliente', asesor:'Asesor', diaVisita:'', habilitado:true, confirmacion:'anterior'} };
+    }
+    return servidor.call({accion,...datos});
+  };
   ctx.navigator = {clipboard:{writeText:async t=>{texto=t;}}};
   ctx.html2canvas = async cap => {
     imagen = cap.textContent;
@@ -362,6 +413,12 @@ test('La nota lleva los días de H desde el Excel hasta el borrador, confirmaci�
   await pausa(280);
   const visita = 'Día de visita: Miércoles, Sábado';
   assert.ok($('#confirmarVendedorRif'),$('#perfilMaestro').textContent);
+  assert.match($('#perfilMaestro').textContent,/Sin asignar/);
+  evento('#confirmarVendedorRif','change',true);
+  click('#actualizarVisita');
+  await pausa(25);
+  assert.match($('#perfilMaestro').textContent,/Miércoles, Sábado/);
+  assert.equal($('#confirmarVendedorRif').checked,false);
   click('[data-pedido="copiar"]');
   assert.ok(texto.includes('Nota del pedido') && texto.includes(visita),texto);
   evento('#confirmarVendedorRif','change',true);
