@@ -1,9 +1,14 @@
 {
- "tasa": 936.9604,
- "fecha": "2026-12-08",
- "actualizado": "2026-12-08T15:20:56.361Z",
+ "tasa": 949.2226,
+ "fecha": "2026-12-28",
+ "actualizado": "2026-12-28T19:51:04.774Z",
  "fuente": "DolarApi (oficial BCV)",
  "historial": [
+  {
+   "fecha": "2026-12-28",
+   "tasa": 949.2226,
+   "fuente": "DolarApi (oficial BCV)"
+  },
   {
    "fecha": "2026-12-08",
    "tasa": 936.9604,
