@@ -479,7 +479,7 @@
 <!-- Plantilla inerte. Solo se monta en Inventario al abrir la pestaña Pedidos. -->
 <template id="contenidoPedidos">
 <link rel="stylesheet" href="tienda.css?v=20261223">
-<link rel="stylesheet" href="pedidos-vendedores.css?v=20261228prog">
+<link rel="stylesheet" href="pedidos-vendedores.css?v=20261228agenda">
 <main class="pv-ancho">
   <form id="accesoPV" class="pv-caja"><h2>Entrar al panel</h2><label class="campo"><span>Acceso privado de vendedor, inventario o administración</span><input id="clavePV" type="password" required autocomplete="current-password"></label>
   <button class="btn btn-primario" type="submit">Entrar</button></form>
@@ -505,9 +505,13 @@
           </div>
           <div class="pv-kpis" id="kpisPV"></div>
           <section class="pv-visitas" aria-labelledby="titVisitasPV">
-            <h3 id="titVisitasPV">Visitas programadas del mes</h3>
-            <p id="notaVisitasPV" class="pv-sub"></p>
+            <div class="pv-agenda-cab">
+              <h3><button type="button" id="titVisitasPV" aria-controls="calendarioPV">Visitas programadas del mes <span aria-hidden="true">↓</span></button></h3>
+              <button type="button" id="actualizarAgendaPV" class="btn">Actualizar visitas</button>
+            </div>
+            <p id="notaVisitasPV" class="pv-sub" role="status"></p>
             <div id="diasVisitaPV" aria-live="polite"></div>
+            <div id="estadoAgendaPV" role="status" hidden></div>
           </section>
           <nav class="pv-nav" aria-label="Mostrar calendario por">
             <button type="button" class="btn" id="calRegistroPV" aria-pressed="true">Fecha del pedido</button>
@@ -550,7 +554,7 @@
 <script src="comun.js?v=20261223"></script>
 <script src="inventario-pedidos.js?v=20261209inv"></script>
 <script src="visitas.js?v=20261228prog"></script>
-<script src="pedidos-vendedores.js?v=20261228prog"></script>
+<script src="pedidos-vendedores.js?v=20261228agenda"></script>
 </template>
 
 <script src="xlsx.full.min.js" defer></script>
@@ -561,6 +565,6 @@
 <script src="comun.js?v=20261223"></script>
 <script src="admin.js?v=20261228publicar"></script>
 <script src="visitas.js?v=20261228prog"></script>
-<script src="maestro-clientes.js?v=20261228hoja"></script>
+<script src="maestro-clientes.js?v=20261228agenda"></script>
 </body>
 </html>

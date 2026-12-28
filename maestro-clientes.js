@@ -345,6 +345,8 @@
     try {
       mensaje('Cifrando y activando el maestro…');
       const r = await VJ.conector('pv.maestro', { token: token(), filas: registros }, 330000);
+      const panel = $('panelPedidos')?.contentDocument;
+      if (panel?.defaultView) panel.dispatchEvent(new panel.defaultView.Event('maestroActivado'));
       mensaje('Maestro activo · ' + r.total + ' perfiles, ' + r.sinCodigo + ' sin código habilitado. ' +
         (registros.length - sinVisita) + ' con visita · ' + sinVisita + ' sin asignar.');
       if (comprobarAlActivar && turnoConsulta === secuencia) await verificarVisita();
